@@ -1,0 +1,584 @@
+---
+title: 'Statistical tests: exercices'
+---
+
+Ce TD est en partie tiré d'exercices sur le github de [Julien Chiquet](https://jchiquet.github.io/) et du github de Franck Picard (licensed under a Creative Commons Attribution-ShareAlike 4.0 International License).
+
+## Préliminaires
+
+Seules les fonctions de R de base sont requises, ainsi que les paquets de tidyverse pour la représentation et la manipulation des données :
+
+```{r test-config, message = FALSE}
+library(tidyverse)
+theme_set(theme_bw())
+library(dplyr)
+library(ggplot2)
+```
+
+## Adéquation à la loi normale
+
+On s'intéresse à un jeu de données de poids de rats sur plusieurs semaines. On commence par filtrer les poids lors de la première semaine. On les représente sur un histogramme et on souhaite vérifier l'adéquation avec la loi normale.
+
+```{r}
+
+# Filtrer les données
+df<- read_csv("ratWeight.csv") 
+df_week1_male <- df %>%
+  filter(week == 1, gender == "Male")
+
+# Paramètres pour la loi normale : moyenne et écart-type des poids observés
+mu <- mean(df_week1_male$weight)
+sigma <- sd(df_week1_male$weight)
+
+# Créer un histogramme avec densité
+ggplot(df_week1_male, aes(x = weight)) +
+  geom_histogram(aes(y = ..density..),        # densité pour pouvoir superposer la loi normale
+                 bins = 30, 
+                 fill = "skyblue", color = "black", alpha = 0.6) +
+  stat_function(fun = dnorm,                 # densité de la loi normale
+                args = list(mean = mu, sd = sigma),
+                color = "red", size = 1) +
+  labs(title = "Histogramme des poids (Week 1, Male) avec loi normale",
+       x = "Weight",
+       y = "Densité") +
+  theme_minimal()
+```
+
+### Tests d'adéquation du $\chi^2$
+
+On souhaite commencer par faire un test d'adéquation du $\chi^2$. Pour cela on divise en plusieurs intervalles, les données observées.
+
+```{r}
+# Nombre de bins
+n_bins <- 10
+
+# Créer les bins
+breaks <- seq(min(df_week1_male$weight), max(df_week1_male$weight), length.out = n_bins + 1)
+df_week1_male <- df_week1_male %>%
+  mutate(weight_cat = cut(weight, breaks = breaks, include.lowest = TRUE))
+
+# Effectifs observés
+observed <- table(df_week1_male$weight_cat)
+
+# Paramètres de la loi normale
+mu <- mean(df_week1_male$weight)
+sigma <- sd(df_week1_male$weight)
+
+# Probabilité pour chaque bin selon la normale
+expected_prob <- pnorm(breaks[-1], mean = mu, sd = sigma) - pnorm(breaks[-length(breaks)], mean = mu, sd = sigma)
+expected_prob <- expected_prob / sum(expected_prob)
+expected <- expected_prob * nrow(df_week1_male)
+
+# Créer le data.frame pour ggplot
+df_plot <- data.frame(
+  bin = factor(names(observed), levels = names(observed)),
+  observed = as.numeric(observed),
+  expected = expected
+)
+
+# Transformer en format long pour ggplot
+df_long <- df_plot %>%
+  pivot_longer(cols = c("observed", "expected"),
+               names_to = "type", values_to = "count")
+
+# Plot
+ggplot(df_long, aes(x = bin, y = count, fill = type)) +
+  geom_bar(stat = "identity", position = "dodge") +
+  labs(title = "Effectifs observés vs attendus (Week 1, Male)",
+       x = "Catégorie de poids",
+       y = "Effectifs",
+       fill = "Type") +
+  theme_minimal()
+```
+
+1.  Faites un test du $\chi^2$
+
+    *Astuce:* La fonction pour le faire en R s'appelle `chisq.test`, avec pour paramètres `x=observed` et `p=expected_prob`.
+
+    ```{r}
+
+    ```
+
+2.  Que peut t'on en conclure ?
+
+    ::: pencadre
+    :::
+
+3.  Refaites l'expérience pour des valeurs de bins différentes, est ce que cela change le résultat ?
+
+    ::: pencadre
+    :::
+
+### Test de Kolmogorov-Smirnov
+
+On veut maintenant faire un test de Kolmogorov Smirnov. Ce test se base sur la distance maximale entre la fonction de répartiton empirique et la fonction de répartition de la loi avec laquelle on cherche l'adéquation. On représente ces deux fonction de répartitions ici.
+
+```{r}
+# Créer la ECDF empirique
+ecdf_emp <- ecdf(df_week1_male$weight)
+
+# Créer un data.frame pour ggplot
+weight_vals <- seq(min(df_week1_male$weight), max(df_week1_male$weight), length.out = 200)
+df_cdf <- data.frame(
+  weight = weight_vals,
+  empirical = ecdf_emp(weight_vals),
+  theoretical = pnorm(weight_vals, mean = mu, sd = sigma)
+)
+
+# Mettre en format long pour ggplot
+df_long <- tidyr::pivot_longer(df_cdf, cols = c("empirical", "theoretical"),
+                               names_to = "type", values_to = "cdf")
+
+# Plot
+ggplot(df_long, aes(x = weight, y = cdf, color = type)) +
+  geom_line(size = 1) +
+  labs(title = "Fonction de répartition empirique vs normale",
+       x = "Weight",
+       y = "CDF",
+       color = "Type") +
+  theme_minimal()
+```
+
+1.  Faire le test de Kolmogorov-Smirnov
+
+    *Astuce:* On utilisera la fonction `ks.test` et la fonction de répartition `pnorm` On peut chercher des informations sur cette fonction de test avec `?ks.test`.
+
+    ```{r}
+
+
+    ```
+
+2.  Que peut on en conclure ?
+
+    ::: pencadre
+    :::
+
+### Population totale
+
+On souhaite maintenant considérer la population totale (males et femelles mélangés).
+
+1.  Faire le test de Kolmogorov-Smirnov dans ce cadre.
+
+    ```{r}
+
+    ```
+
+2.  Que peut on en conclure ?
+
+    ::: pencadre
+    :::
+
+## ANOVA à 1 facteur
+
+On va considérer à nouveau le jeu de données `penguins`.
+
+```{r}
+library(palmerpenguins)
+penguins
+```
+
+On retire les individus avec des données manquantes.
+
+```{r}
+penguins <- penguins %>% drop_na()
+penguins
+```
+
+Nous nous interrogeons sur la relation potentielle entre la masse corporelle des pingouins et leur espèce. En d'autres termes, la masse corporelle des pingouins diffère-t-elle généralement selon les espèces de pingouins ?
+
+### Etude graphique
+
+Avant de construire un modèle statistique complexe, nous pourrions d'abord vérifier si la question de la relation entre les espèces de pingouins et leur masse corporelle est pertinente au regard de nos données échantillonnées à l'aide d'une étude qualitative et visuelle.
+
+On peut commencer par calculer les masses moyennes pour chaque espèce:
+
+```{r}
+penguins %>% 
+    group_by(species) %>%
+    summarise(body_mass_av = mean(body_mass_g))
+```
+
+La masse corporelle des pingouins semble être assez différente en moyenne entre les différentes espèces de l'échantillon.
+
+1.  Tracez un diagramme en boîte représentant la masse corporelle en fonction de l'espèce
+
+```{r}
+
+```
+
+On pourrait également vérifier la distribution empirique de la masse corporelle dans l'échantillon en fonction de l'espèce
+
+```{r}
+ggplot(penguins, aes(x = body_mass_g)) +
+    geom_histogram(aes(fill = species), alpha = 0.5, position = "identity") + 
+    theme_bw()
+```
+
+2.  Quelle conclusion peut on en tirer ?
+
+    ::: pencadre
+    :::
+
+### Le modèle d'ANOVA
+
+Nous allons nous concentrer sur le modèle linéaire et l'analyse de variance, également appelée ANOVA, afin de quantifier statistiquement la différence apparente de masse corporelle entre les trois espèces de manchots.
+
+Nous désignons par $Y_{ij}$ la masse corporelle observée du pingouin $j$ dans le groupe ou la classe $i$. Ici, les différents groupes $i=1,...,I$ correspondent aux différentes espèces ($I = 3$), et chaque groupe compte $j=1,...n_i$ pingouins. Voici le nombre d'individus par groupe dans l'échantillon :
+
+```{r}
+penguins %>% 
+    group_by(species) %>%
+    summarise(n_i = n())
+```
+
+On note $\mu_i$ la masse corporelle moyenne de l'espèce $i$, le modèle est donc : $$Y_{ij} = \mu_i + \epsilon_{ij}$$ où $\epsilon_{ij}$ est le terme d'erreur (ou résidu) pour la masse corporelle du pingouin $j$ dans l'espèce $i$.
+
+3.  Quelle est l'hypothèse que l'on fait sur les résidus $\epsilon_{i,j}$ dans le cadre d'un test ANOVA ?
+
+::: pencadre
+:::
+
+### Modèle linéaire pour l'ANOVA en pratique
+
+En R, on utilisera la fonction `lm()` pour construire un modèle linéaire et la fonction `anova()` pour avoir les résultats d'ANOVA.
+
+On construit le modèle linéaire de la masse corporelle en fonction de l'espèce :
+
+```{r}
+mod1 <- lm(body_mass_g ~ 0+species, data = penguins)
+mod1
+```
+
+4.  Que représente ces coefficient $\mu_i$ ?
+
+    ::: pencadre
+    :::
+
+### Résidus
+
+Pour aller plus loin avec le modèle ANOVA et quantifier statistiquement l'effet de l'espèce sur la masse corporelle, nous devons vérifier que le modèle ANOVA est pertinent par rapport à nos données. On veut en particulier vérifier que les résidus sont des variables gaussiennes centrées (moyenne 0) et de variance commune entre les groupes.
+
+Voici une commande permettant d'extraire les résidus du modèle :
+
+```{r}
+resid1 <- residuals(mod1)
+```
+
+Et nous dessinons le graphique des résidus observés (ou résidus empiriques) en fonction du groupe (ici, l'espèce) :
+
+```{r}
+ggplot(
+    penguins %>% mutate(resid = residuals(mod1)),
+    aes(x = species, y = resid)) +
+    geom_point() + 
+    geom_hline(yintercept = 0, color = "red") +
+    theme_bw()
+```
+
+5.  Qu'observe t'on ? Quelle hypothèse peut on vérifier ?
+
+::: pencadre
+:::
+
+Pour vérifier de manière plus précise, on calcule les moyennes et variances en fonction des groupes:
+
+```{r}
+penguins %>% mutate(resid = residuals(mod1)) %>%
+    group_by(species) %>%
+    summarise(resid_mean = mean(resid), var_resid = var(resid))
+```
+
+6.  Que peut on conclure sur la moyenne des résidus ?
+
+Pour vérifier l'hypohtèse gaussienne, on fait un qq-plot. Nous avons comparé ici les quantiles empiriques des résidus standardisés observés (obtenus avec la fonction `rstandard()`) aux quantiles théoriques d'une distribution gaussienne standard $\NN(0,1)$:
+
+```{r}
+qqnorm(rstandard(mod1))
+abline(a=0, b=1, col = "red") # y=x line
+```
+
+7.  Que peut on conclure sur l'hypothèse gaussienne ?
+
+Pour vérifier les hypothèses gaussiennes sur les résidus, nous pouvons utiliser un test de Kolmogorov-Smirnov (comparant les résidus observés à des valeurs aléatoires gaussiennes).
+
+```{r}
+ks.test(rstandard(mod1), pnorm)
+```
+
+8.  Que peut on en conclure ?
+
+Le package `performance` fournit également des fonctions permettant de tester statistiquement la normalité et l'homoscédasticité des résidus d'un modèle linéaire dans R :
+
+-   `check_normality()` effectue un test de Shapiro-Wilk de normalité ($H_0$: "les données sont gaussiennes")
+-   `check_heteroskedasticity()` fait un test de Breusch-Pagan ($H_0$: "la variance est constante")
+
+```{r}
+library(performance)
+# check normality
+check_normality(mod1)
+# check homoskedasticity
+check_heteroskedasticity(mod1)
+```
+
+Nous concluons donc ici que les résidus sont approximativement gaussiens, centrés et de variance constante.
+
+En conséquence, nous serons en mesure de tester la signification du modèle et des coefficients.
+
+Sans la validation des hypothèses de gaussianité (avec moyenne = 0) et d'homoscédasticité, nous ne pouvons pas utiliser ce qui suit dans les sections suivantes (même si R est capable de calculer ces résultats).
+
+### Résultats d'ANOVA
+
+Nous avons le modèle suivant, et nous avons validé les hypothèses gaussiennes (avec moyenne = 0) et d'homoscédasticité concernant les résidus.
+
+```{r}
+mod1 <- lm(body_mass_g ~ species, data = penguins)
+mod1
+```
+
+#### Calcul des sommes de carrées
+
+On peut faire le test ANOVA avec la fonction `anova()`:
+
+```{r}
+anova(mod1)
+```
+
+Nous pouvons calculer le rapport \$\\frac{SCE}{SCR}\$ où \$SCE\$ quantifie la variance expliquée par le modèle (Somme des Carrés Entre les groupes) et \$CMR\$ quantifie la variance résiduelle (Somme des Carrés Résiduels).
+
+On a ici (à partir de la fonction `anova()` ) $\frac{SCE}{SCR} = \frac{145190219}{70069447} =2.07209$.
+
+9.  Quelle intuition cela donne par rapport à la question que l'on se pose ?
+
+::: pencadre
+:::
+
+La décomposition de la variance (ou décomposition en somme des carrés) est une quantification géométrique de la qualité d'ajustement du modèle (qui n'est pas basées sur les hypothèses gaussiennes ni homoscédastiques).
+
+#### Effet de l'espèce
+
+Nous allons maintenant remettre en question et quantifier la signification statistique du modèle.
+
+La fonction `anova()` retourne en particulier la $F$-value (Fisher value, `F value`) et la $p$-valeur (`Pr(>F)`) en indiquant le niveau de significativité.
+
+```{r}
+anova(mod1)
+```
+
+10. Que peut on dire sur le résultat du test de Fischer ?
+
+::: pencadre
+:::
+
+**Note:** La fonction suivante permet d'obtenir l'ensemble des données auquels on s'intéresse généralement quand on fait un test ANOVA:
+
+```{r}
+summary(mod1)
+```
+
+## Expression génétique
+
+L'ensemble de données `geHT.csv` comprend les mesures d'expression génétique de dix gènes dans des conditions de contrôle et de traitement, avec quatre réplicats chacun.
+
+```{r test-gene-read, message = FALSE}
+gene_data  <- readr::read_csv("geHT.csv")
+controls   <- gene_data %>% dplyr::select(starts_with("c")) %>% unlist()
+treatments <- gene_data %>% dplyr::select(starts_with("t")) %>% unlist()
+```
+
+1.  On représente les données à l'aide de boîtes à moustaches afin de comparer le groupe témoin au groupe traité. Que remarque t'on ?
+
+    ```{r}
+    gene_numeric <- gene_data %>% select(where(is.numeric))
+    gene_long <- gene_numeric %>%
+      pivot_longer(
+        cols = everything(),
+        names_to = "Sample",
+        values_to = "Expression"
+      ) %>%
+      mutate(Group = ifelse(str_starts(Sample, "c"), "Contrôle", "Traitement"))
+
+    # Boxplot
+    ggplot(gene_long, aes(x = Group, y = Expression, fill = Group)) +
+      geom_boxplot(alpha = 0.7) +
+      theme_bw() +
+      labs(title = "Comparaison des expressions géniques",
+           y = "Expression", x = "Groupe")
+    ```
+
+    ::: pencadre
+    :::
+
+2.  Testez l'hypothèse selon laquelle la moyenne des valeurs d'expression du contrôle est de 2000.
+
+*Astuce :* utilisez la fonction `t.test` pour effectuer le test (`?t.test` pour plus d'informations sur cette fonction).
+
+```{r}
+?t.test
+```
+
+3.  Tester s'il y a une différence globale entre les traitements et les contrôles.
+
+*Astuce:* On peut utiliser le test de Student (`t.test`).
+
+```{r}
+```
+
+4.  Tester si les variations de l'expression génétique sont identiques dans les conditions de traitement et dans les conditions de contrôle.
+
+*Astuce:* Effectuez un test de Fisher pour comparer les deux variances à l'aide de la fonction `var.test` (`?var.test` pour plus d'informations sur cette fonction).
+
+```{r}
+?var.test
+```
+
+5.  Étant donné que les mesures de contrôle et de traitement sont effectuées sur le même gène, effectuez un test t apparié.
+
+*Astuce:* Utiliser le `t.test` avec l'option `paired = TRUE`.
+
+```{r}
+
+```
+
+6.  Pour un niveau $\alpha=10^{-10}$, on trace la puissance du test t apparié et du test t de Welch pour $n$ variant de 3 à 20, en prenant la valeur observée de la statistique comme $\delta$, la différence des moyennes des deux groupes. Que remarquez vous ?
+
+*Astuce:* Utiliser la fonction `power.t.test`.
+
+```{r}
+# Calcul de delta observé
+delta <- mean(treatments - controls)
+
+n_values <- 3:20
+
+# Puissance t apparié
+power_paired <- sapply(n_values, function(n) {
+  power.t.test(n = n, delta = delta, sd = sd(treatments - controls),
+               sig.level = 1e-10, type = "paired")$power
+})
+
+# Puissance t de Welch (non apparié)
+power_welch <- sapply(n_values, function(n) {
+  power.t.test(n = n, delta = delta, sd = sqrt((var(controls)+var(treatments))/2),
+               sig.level = 1e-10, type = "two.sample")$power
+})
+
+# Tracé
+plot(n_values, power_paired, type = "b", col = "blue",
+     xlab = "Nombre de réplicats (n)", ylab = "Puissance",
+     main = "Puissance des tests t (alpha = 1e-10)")
+lines(n_values, power_welch, type = "b", col = "red")
+legend("bottomright", legend=c("T apparié", "T Welch"), col=c("blue","red"), lty=1, pch=1)
+
+```
+
+::: pencadre
+:::
+
+7.  Pour $n = 10$ échantillons, tracez la puissance du test t apparié et du test t de Welch pour $\alpha$ variant de $10^{-12}$ à $10^{-5}$, en prenant la valeur observée de la statistique comme $\delta$.
+
+```{r}
+
+```
+
+## Consommation de tabac
+
+1.  Il y a 88 fumeurs parmi un groupe de 300 personnes d'une même population. Vérifiez que la proportion de fumeurs dans cette population est inférieure ou égale à 0,25, supérieure ou égale à 0,25, égale à 0,25. Montrez que nous pouvons utiliser un test exact ou un test basé sur une approximation.
+
+*Astuce:* Quelle est la distribution de probabilité du nombre $X_1$ de fumeurs dans ce groupe de $n_1=300$ personnes ? Consultez les fonctions `binom.test` et `prop.test`.
+
+```{r}
+
+```
+
+2.  Il y a 90 fumeurs dans un autre groupe de 400 personnes, provenant d'une autre population. Peut-on en conclure que la proportion de fumeurs est différente dans ces deux populations ?
+
+*Astuce:* Considérez les fonctions `fisher.test` et `prop.test`.
+
+```{r test-hint-smoking}
+## help in building thecontingency table
+smokers     <- c(88, 90)
+non.smokers <- c(300-88, 400-90)
+smoke <- matrix(c(smokers,non.smokers), nrow = 2)
+smoke
+```
+
+## Identification de gènes
+
+Le cancer du sein est la maladie maligne la plus fréquente chez les femmes occidentales. Chez ces patientes, ce n'est pas la tumeur primaire, mais ses métastases à distance qui sont la principale cause de décès.
+
+Des marqueurs pronostiques sont nécessaires pour identifier les patientes qui présentent le risque le plus élevé de développer des métastases, ce qui pourrait permettre aux oncologues de commencer à adapter les stratégies de traitement à chaque patiente. Les signatures d'expression génétique des tumeurs mammaires primaires pourraient être un moyen d'identifier les patientes les plus susceptibles de développer un cancer métastatique.
+
+Le jeu de données `geneMFS.csv` contient le niveau d'expression de 11 gènes et la survie sans métastases MFS (la période jusqu'à la détection des métastases) pour 527 patients.
+
+```{r test-cancer-read, message = FALSE}
+cancer <- read_csv("geneMFS.csv") 
+```
+
+L'objectif de cette étude est d'identifier les gènes pouvant être associés à un bon ou à un mauvais pronostic pour le développement de métastases.
+
+1.  Comparez graphiquement la distribution des expressions géniques dans les groupes de patients présentant une métastase précoce (MFS \< 1000) et une métastase tardive (MFS \> 1000).
+
+    *Astuce:* On peut utiliser `scale_y_log10()`
+
+    ```{r}
+    library(tidyverse)
+
+    # Création d'une nouvelle variable pour indiquer si la métastase est précoce ou tardive
+    cancer <- cancer %>%
+      mutate(MFS_group = ifelse(survival < 1000, "Précoce", "Tardive"))
+
+    # Création d'un tableau avec les données séparées
+    cancer_2 <- cancer %>%
+      pivot_longer(cols = c("WASF1", "WASF2", "WASF3",  "ABI1",  "ABI2",  "ABI3",  "BRK1", "NCKAP1", "NCKAP1L", "CYFIP1", "CYFIP2"), 
+                   names_to = "Gene", 
+                   values_to = "Expression")
+
+    # A compléter
+
+    ```
+
+<!-- -->
+
+2.  Quels sont les gênes qui semblent influer sur le MFS ?
+
+    ::: pencadre
+    :::
+
+3.  On effectue un test t pour comparer l'expression logarithmique de chaque gène. Que peut on en conclure ?
+
+```{r}
+
+cancer <- cancer %>%
+  mutate(MFS_group = ifelse(survival < 1000, "Précoce", "Tardive"))
+
+# Identifier les colonnes de gènes (toutes sauf MFS et MFS_group)
+gene_cols <- setdiff(colnames(cancer), c("survival", "MFS_group"))
+
+# Effectuer un test t pour chaque gène
+t_test_results <- map_dfr(gene_cols, function(gene) {
+  t_res <- t.test(cancer[[gene]] ~ cancer$MFS_group)
+  tibble(
+    Gene = gene,
+    t_stat = t_res$statistic,
+    p_value = t_res$p.value,
+    mean_prec = mean(cancer[[gene]][cancer$MFS_group == "Précoce"]),
+    mean_tard = mean(cancer[[gene]][cancer$MFS_group == "Tardive"])
+  )
+})
+
+# Afficher les résultats
+t_test_results %>%
+  arrange(p_value)
+
+```
+
+3.  Comparez ces résultats avec ceux obtenus à l'aide d'un test non paramétrique.
+
+*Astuce:* On pourra faire un test de Wilcoxon (la fonction en R est `wilcox.test`).
+
+```{r}
+
+
+```
+
+::: pencadre
+:::

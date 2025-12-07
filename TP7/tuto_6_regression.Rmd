@@ -1,0 +1,987 @@
+---
+title: "Tutorial 6: Linear Regression"
+output:
+  html_document:
+    toc: true
+editor_options: 
+  markdown: 
+    wrap: 72
+---
+
+Ce travail est sous licence Creative Commons
+Attribution-NonCommercial-ShareAlike 4.0 International, repris du github
+de Franck Picard <https://franckpicard.github.io/>.
+
+Ce TP est directement adapté de celui de Lieven Clement et Milan Malfait
+([tutorial](https://statomics.github.io/PSLS/06-linearRegression.html))
+sur la regression linéaire dans le cours "Practical Statistics for the
+Life Sciences" ([course](https://statomics.github.io/PSLS/index.html)).
+
+```{r setup, include=FALSE, message=FALSE, warning=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+knitr::opts_chunk$set(comment = NA)
+knitr::opts_chunk$set(warning = FALSE, message = FALSE)
+knitr::opts_chunk$set(fig.align='center')
+
+if("conflicted" %in% .packages()) {
+    library(conflicted)
+    conflicted::conflicts_prefer(dplyr::filter)
+    conflicted::conflicts_prefer(dplyr::mutate)
+}
+```
+
+::: hidden
+$$
+ \def\EE{{\mathbb{E}}}
+ \def\NN{{\mathcal{N}}}
+ \def\TT{{\mathcal{T}}}
+ \let\epsilon\varepsilon
+ \let\hat\widehat
+$$
+:::
+
+## Packages
+
+On charge les packages suivants:
+
+```{r requirements, results=FALSE, message=FALSE, warning=FALSE}
+# required packages
+library(tidyverse)
+
+library(Rmisc)  # functions useful for data analysis and utility operations
+library(GGally) # ggplot2 extension
+library(performance)  # evaluate models
+```
+
+## Jeu de données sur le cancer du sein
+
+Cet exercice est une sous partie de l'article [1].
+
+[1] Christos Sotiriou, Pratyaksha Wirapati, Sherene Loi, Adrian Harris,
+Steve Fox, Johanna Smeds, Hans Nordgren, Pierre Farmer, Viviane Praz,
+Benjamin Haibe-Kains, Christine Desmedt, Denis Larsimont, Fatima
+Cardoso, Hans Peterse, Dimitry Nuyten, Marc Buyse, Marc J. Van de
+Vijver, Jonas Bergh, Martine Piccart, Mauro Delorenzi, Gene Expression
+Profiling in Breast Cancer: Understanding the Molecular Basis of
+Histologic Grade To Improve Prognosis, JNCI: Journal of the National
+Cancer Institute, Volume 98, Issue 4, 15 February 2006, Pages 262–272,
+<https://doi.org/10.1093/jnci/djj052>
+
+Nous avons examiné 32 patientes atteintes d'un cancer du sein avec des
+tumeurs à récepteurs d'œstrogènes positifs. Elles ont reçu une
+chimiothérapie au tamoxifène.
+
+### Chargement et introduction des données
+
+Ce jeu de données est disponible ici
+[repository](https://github.com/GTPB/PSLS20/blob/master/data/breastcancer.csv)
+et peut être chargé par la commande suivante:
+
+```{r, include=FALSE}
+brca <- read_csv("breastcancer.csv")
+```
+
+Le jeu de données peut aussi être chargé ici:
+
+```{r, eval=FALSE}
+brca <- read_csv("https://raw.githubusercontent.com/GTPB/PSLS20/master/data/breastcancer.csv")
+```
+
+```{r}
+brca
+```
+
+Les variables enregistrées comprennent:
+
+-   `grade`: grade histologique de la tumeur (grade 1 vs 3),
+-   `node`: état des ganglions lymphatiques (0 : non affectés, 1 :
+    ganglions lymphatiques affectés et retirés),
+-   `size`: taille de la tumeur en cm,
+-   `ESR1` et `S100A8`: Mesure de l'expression génique pour 2 gènes dans
+    une biopsie tumorale (technologie microarray).
+
+Remarques:
+
+-   Le gène ESR1 (récepteur des œstrogènes 1) est exprimé dans $\pm$ 75%
+    des tumeurs du cancer du sein.
+-   Les patients qui expriment ESR1 répondent mieux au traitement par
+    hormonothérapie.
+-   Le tamoxifène interagit avec les récepteurs œstrogéniques et module
+    leur expression.
+-   Les protéines de la famille S100 sont des protéines de faible poids
+    moléculaire dotées de sites de liaison au calcium. Leur expression
+    est souvent dérégulée dans le cancer. L'expression de la protéine
+    S100A8 inhibe le système immunitaire dans la tumeur et crée un
+    environnement inflammatoire qui favorise la croissance tumorale.
+
+Voici une représentation de la distribution de l'expression du gène
+S100A8 :
+
+```{r out.width='70%', fig.align='center', warnings=FALSE}
+brca %>% ggplot(aes(x = "", y = S100A8)) +
+    geom_boxplot() +
+    xlab("") + theme_bw()
+```
+
+**Q1)** Que pouvez-vous dire au sujet des valeurs observées pour
+l'expression du gène S100A8 ?
+
+::: pencadre
+:::
+
+On supprime les valeurs aberrantes :
+
+```{r}
+brcaSubset <- brca %>% filter(S100A8 < 2000)
+```
+
+Voici la nouvelle représentation sous forme de boîte à moustaches de
+l'expression du gène S100A8 après suppression des valeurs aberrantes :
+
+```{r}
+brcaSubset %>% ggplot(aes(x = "", y = S100A8)) +
+    geom_boxplot() +
+    xlab("") + theme_bw()
+```
+
+### Association entre l'expression de l'ESR1 et celle de la S100A8
+
+Nous étudierons la relation possible entre l'expression des gènes ESR1
+et S100A8 :
+
+```{r fig.align='center'}
+brcaSubset %>%
+    ggplot(aes(x = ESR1, y = S100A8)) +
+    geom_point() +
+    theme_bw()
+```
+
+## Régression
+
+**Q2)** Formaliser le cadre de la régression linéaire en décrivant le
+modèle utilisé.
+
+::: pencadre
+:::
+
+### Use
+
+**Q3)** Quelle est l'interprétation du coefficient dans le modèle de
+régression linéaire ? En particulier lorsque nous traçons la ligne de
+régression suivante ?
+
+```{r fig.align='center', message=FALSE, warning=FALSE}
+brcaSubset %>%
+    ggplot(aes(x = ESR1, y = S100A8)) +
+    geom_point() +
+    geom_smooth(method = "lm", se = FALSE) + 
+    theme_bw()
+```
+
+::: pencadre
+:::
+
+## Estimation des paramètres
+
+### Moindres carrés
+
+Sur le graphique suivant, la ligne bleue représente la ligne de
+régression linéaire estimée par la méthode des moindres carrés, et la
+ligne rouge représente la valeur observée correspondante $\hat{e}_i$
+pour les résidus dans le modèle ajusté.
+
+```{r, echo=FALSE, message=FALSE, warning=FALSE}
+mod1 <- lm(S100A8 ~ ESR1, data = brcaSubset)
+
+tmp_data <- brcaSubset %>% 
+    mutate(predicted = predict(mod1),
+           residual = residuals(mod1))
+
+tmp_data %>% ggplot(aes(x = ESR1, y = S100A8)) + 
+    geom_point() +
+    geom_smooth(method = "lm", se = FALSE) +
+    geom_segment(aes(xend = ESR1, yend = predicted), col = "red") + # connect data and predicted
+    geom_point(aes(y=predicted), shape=3, color="red") + # the predicted points
+    theme_bw()
+```
+
+------------------------------------------------------------------------
+
+### Estimateurs qui minimisent les carrés
+
+**Q4)** Quelles sont les valeurs des estimateurs des moindres carrés
+$\hat\beta_0$ et $\hat\beta_1$ ? Les calculer.
+
+*Remarque:* On pourra utiliser les fonctions `cov` qui calcule la
+covariance et `sd` qui calcule l'écart type empirique.
+
+```{r}
+
+```
+
+::: pencadre
+:::
+
+#### Application de la régression linéaire en R
+
+La fonction suivante effectue une régression linéaire sur le jeu de
+données étudié:
+
+```{r}
+lm1 <- lm(S100A8 ~ ESR1, data = brcaSubset)
+summary(lm1)
+```
+
+**Q5)** Quel est la droite de régression obtenue (donner les
+coefficients $\beta_0$ et $\beta_1$)?
+
+::: pencadre
+:::
+
+**Q6)** Interpréter l'évolution de l'expression du gène S100A8 en
+fonction de l'expression de l'ESR1 ?
+
+::: pencadre
+:::
+
+**Q7)** Quel serait le niveau d'expression prévu de S100A8 chez les
+patients présentant un niveau d'expression d'ESR1 de 2000 ? Et chez ceux
+présentant un niveau d'expression d'ESR1 de 4000 ?
+
+::: pencadre
+:::
+
+Voici une représentation graphique des données et la ligne de régression
+linéaire ajustée :
+
+```{r fig.align='center', message=FALSE, warning=FALSE}
+brcaSubset %>%
+    ggplot(aes(x = ESR1, y = S100A8)) +
+    geom_point() +
+    geom_smooth(method = "lm", se = FALSE) + 
+    theme_bw()
+```
+
+**Q8)** Quel est le problème avec le niveau d'expression prédit de
+S100A8 pour les patients présentant un niveau d'expression de ESR1 de
+4000 ? Quel pourrait être le problème avec cette prédiction ?
+
+::: pencadre
+:::
+
+## Inférence statistique
+
+Pour tirer des conclusions de notre modèle de régression
+$Y_i =\beta_0+\beta_1 x_i + \varepsilon_i$, on a besoin de savoir
+
+-   Comment les estimateurs de paramètres par la méthode des moindres
+    carrés varient-ils d'un échantillon à l'autre ?
+-   comment ils s'écartent sous l'hypothèse nulle selon laquelle il n'y
+    a pas d'association entre le prédicteur et la réponse ?
+
+**Q9)** De quoi a t'on besoin pour cela ?
+
+::: pencadre
+:::
+
+### Hypothèses
+
+Pour le moment, on fait les hypothèses suivantes:
+
+1.  Il existe une relation linéaire entre la réponse et le prédicteur.
+
+**Q10)** Quelles sont les autres hypothèses classiques que nous allons
+formuler ?
+
+::: pencadre
+:::
+
+### Dispersion de $X$
+
+On va vérifier ici qu'une grande dispersion de $X$ améliore la
+précision. On donne la valeur de la variance pour l'estimateur
+$\hat\beta_1$:
+$$\sigma^2_{\hat{\beta}_1}=\frac{\sigma^2}{\sum_{i=1}^n (X_i-\bar X)^2}$$
+
+**Q11)** Que pouvez-vous dire à propos des deux exemples de régression
+dans le graphique suivant concernant la variance de l'estimation
+$\hat{\beta}_1$ ?
+
+```{r, echo=FALSE, message=FALSE, warning=FALSE}
+x1 = rnorm(100, sd = 10)
+y1 = 2 + 3 * x1 + rnorm(100, sd = 8)
+x2 = rnorm(100, sd = 2)
+y2 = 2 + 3 * x2 + rnorm(100, sd = 8)
+tibble(x=c(x1,x2), y=c(y1,y2), group=factor(rep(1:2, each=100))) %>% 
+    ggplot(aes(x, y)) +
+    xlim(-25, 25) +
+    facet_wrap(~group) +
+    geom_point() +
+    geom_abline(intercept = 2, slope = 3, col = "blue") +
+    theme_bw()
+```
+
+::: pencadre
+:::
+
+On souhaite estimer $\sigma$ dans notre modèle pour en déduire un
+intervalle de confiance sur $\hat\beta_1$.
+
+-   Le MSE est l'erreur quadratique moyenne
+    :$$\text{MSE} = \frac{1}{n} \sum_{i=1}^n \left(y_i-\hat\beta_0-\hat\beta_1\times x_i\right)^2 = \frac{1}{n} \sum_{i=1}^n e^2_i$$
+
+-   L'estimateur de $\sigma^2$ est:
+    $$\hat\sigma^2 = \frac{n}{n-2} \text{MSE} = \frac{1}{n-2} \sum_{i=1}^n \left(y_i-\hat\beta_0-\hat\beta_1\times x_i\right)^2 = \frac{1}{n-2} \sum_{i=1}^n e^2_i$$
+
+-   Cet estimateur repose sur les hypothèses d'indépendance et d'égalité
+    de la variance.
+
+-   Notez la division par $n-2$
+
+Grâce à cette estimation de $\sigma^2$ on obtient les écarts types sur
+les estimateurs:
+
+$$\text{SE}_{\hat{\beta}_0} = \hat\sigma_{\hat{\beta}_0} = \hat{\sigma} \sqrt{\frac{\sum_{i=1}^n X^2_i}{\sum_{i=1}^n (X_i-\bar X)^2}}$$
+
+$$\text{SE}_{\hat{\beta}_1}=\hat\sigma_{\hat{\beta}_1} = \hat{\sigma} \sqrt{ \frac{1}{\sum_{i=1}^n (X_i-\bar X)^2}}$$
+
+On construit la variable
+suivante:$$T=\frac{\hat{\beta}_k-\beta_k}{SE(\hat{\beta}_k)} \text{ with } k=0,1$$
+
+**Q12)** Quelle est la loi suivie par T ?
+
+::: pencadre
+:::
+
+#### Application sur le jeu de données
+
+Rappel:
+
+```{r}
+lm1 <- lm(S100A8 ~ ESR1, data = brcaSubset)
+lm1
+```
+
+**Q13)** La fonction suivante donne l'intervalle de confiance sur
+$\hat{\beta}_1$. Interpréter ce résultat.
+
+```{r}
+confint(lm1)
+```
+
+::: pencadre
+:::
+
+### Test d'hypothèses
+
+**Q14)** Quelles sont les hypothèses que l'on étudie pour tester la
+significativité de l'effet de l'expression du gène ESR1 sur l'expression
+du gène S100A8 ?
+
+::: pencadre
+:::
+
+On va considèrer la statistique suivante:
+
+$$T=\frac{\hat{\beta}_1-0}{SE(\hat{\beta}_1)}$$
+
+**Q15)** Quelle est sa loi sous $H_0$ ?
+
+::: pencadre
+:::
+
+#### Application
+
+```{r}
+summary(lm1)
+```
+
+**Q16)** Quel est la p valeur obtenue ? Conclure.
+
+::: pencadre
+:::
+
+## Vérification des hypothèses
+
+On souhaite vérifier les hypothèses faites par ce modèle:
+
+-   Indépendance
+-   Linéarité
+-   Homoscedasticité
+-   Normalité
+
+```{r fig.align='center', message=FALSE, warning=FALSE}
+brcaSubset %>%
+    ggplot(aes(x = ESR1, y = S100A8)) +
+    geom_point() +
+    geom_smooth(method = "lm", se = FALSE) +
+    theme_bw()
+```
+
+### Analyse des résidus
+
+La vérification de la linéarité est souvent faite à partir d'un
+**residual plot**:
+
+-   **prédictions** $\hat{y}_i = \hat\beta_0+\hat\beta_1 x_i$ sur l'axe
+    des $X$,
+-   **résidus**
+    $\hat{e}_i=y_i - \hat{y}_i = y_i-\hat\beta_0-\hat\beta_1\times x_i$
+    sur l'axe des $Y$.
+
+```{r}
+plot(lm1, which = 1)
+```
+
+**Q17)** Que peut on en conclure ?
+
+Avec le graphique des résidus, nous pouvons également vérifier les
+hypothèses selon lesquelles la moyenne des résidus est proche de 0.
+
+### Homoscédasticité (variances égales)
+
+Les résidus et les résidus au carré fournissent des informations sur la
+variabilité résiduelle:
+
+-   Association aux predicteurs $\rightarrow$ heteroscedasticité
+-   Scatterplot des $\hat{e}_i$ vs $x_i$ ou des
+    predictions$\hat y_i = \hat \beta_0+ \hat \beta_1 x_i$
+-   Scatterplot des residual standardisés versus $x_i$ ou les
+    prédictions
+
+```{r}
+performance::check_heteroskedasticity(lm1)
+```
+
+**Q18)** Que signifie le résultat du test précédent ? Qu'en conclure ?
+Est ce qu'on aurait aussi pu l'observer sur le nuage de points ?
+
+::: pencadre
+:::
+
+### Normalité
+
+-   Si la taille de l'échantillon est grande, les estimateurs sont
+    normalement distribués même si les observations ne le sont pas :
+    théorème de la limite centrale (TCL).
+-   Hypothèse: les données sont normalement distribuées
+    conditionnellement à X:
+    $$Y_i\vert X_i\sim \NN(\beta_0+\beta_1X_i,\sigma^2)$$
+
+Example de jeu de données non gaussiennes mais dont les résidus sont
+gaussiens:
+
+```{r echo=FALSE}
+set.seed <- 200
+par(mfrow = c(1, 3))
+x <- rep(1:10, each = 20)
+y <- x + rnorm(length(x))
+boxplot(y ~ x)
+qqnorm(y, main = "Original observations")
+qqline(y)
+lmH <- lm(y ~ x)
+plot(lmH, which = 2, main = "Residuals")
+```
+
+QQ-plot for our model:
+
+```{r}
+plot(lm1, which = 2)
+```
+
+```{r}
+performance::check_normality(lm1)
+```
+
+**Q19)** Que conclure à partir des deux scripts R précédents ?
+
+::: pencadre
+:::
+
+### Evaluation du modèle
+
+On peut utiliser la fonction R suivante pour évaluer rapidement la
+pertinence du modèle:
+
+```{r}
+plot(lm1)
+```
+
+ou utiliser la fonction `check_model()` du package `performance`:
+
+```{r, fig.height=8}
+performance::check_model(lm1)
+```
+
+## Hypothèses invalides
+
+Si les hypothèses ne sont pas vérifiées, on peut :
+
+-   utiliser le modèle ajusté pour faire des prédictions, mais sans
+    modélisation statistique (donc sans test ni quantification de
+    l'incertitude), et nous devrions alors nous fier à des mesures
+    d'évaluation géométriques telles que le coefficient $R^2$ et
+    l'analyse de variance (cf. ci-dessous), ou à la quantification de
+    l'erreur de prédiction ;
+
+-   appliquer une transformation aux données. La transformation du
+    prédicteur $X$ ne modifie pas la distribution de $Y$ pour un $X$
+    donné : elle n'est pas utile pour obtenir l'homoscédasticité ou la
+    distribution normale ; elle est utile pour améliorer la linéarité
+    lorsque la normalité et l'homoscédasticité sont valides ;
+
+-   il est également possible d'inclure des termes d'ordre supérieur :
+    $X^2$, $X^3$, ...
+    $$Y_i=\beta_0+\beta_1X_i+\beta_2X_i^2+ ... + \varepsilon_i$$.
+
+### Application au jeu de données
+
+Nous considérons les données originales avec les valeurs aberrantes que
+nous avons supprimées précédemment.
+
+Voici un nuage de points représentant les données originales :
+
+```{r, message=FALSE, warning=FALSE}
+brca %>% ggplot(aes(x = ESR1, y = S100A8)) +
+    geom_point() +
+    geom_smooth() +
+    theme_bw()
+```
+
+And here a scatterplot of the $\log_2$ transformed data:
+
+```{r, message=FALSE, warning=FALSE}
+brca %>% ggplot(aes(x = log2(ESR1), y = log2(S100A8))) +
+    geom_point() +
+    geom_smooth() +
+    theme_bw()
+```
+
+**Note:** La ligne bleue représente une régression non linéaire
+spécifique avec intervalle de confiance.
+
+**Q20)** Que peut on dire ?
+
+::: pencadre
+:::
+
+Voici le modèle de régression linéaire pour l'expression génique
+transformée :
+
+```{r, fig.height=8}
+lm2 <- lm(log2(S100A8) ~ log2(ESR1), data = brca)
+performance::check_model(lm2)
+performance::check_normality(lm2)
+performance::check_heteroskedasticity(lm2)
+summary(lm2)
+```
+
+```{r}
+confint(lm2)
+```
+
+**Q21)** Que peut-on interpréter de ces résultats ?
+
+::: pencadre
+:::
+
+#### Exploration du modèle avec des données transformées en log2
+
+**Q22)** Comment interpréter les coefficients $\hat\beta_0$ et
+$\hat\beta_1$ suite à cette transformation par le $\log_2$?
+
+::: pencadre
+:::
+
+## Prédiction
+
+On peut calculer les valeurs prédites $\hat y_i$ pour chaque point $x_i$
+du jeu de données avec notre modèle paramétré:
+
+```{r}
+brca$pred_y <- predict(lm2)
+```
+
+On compare les résultats prédits et les résultats observés:
+
+```{r}
+ggplot(brca, aes(x = log2(S100A8), y = pred_y)) +
+    geom_point() +
+    geom_abline(intercept = 0, slope = 1, linetype="dotted") + 
+    coord_fixed() +
+    theme_bw()
+```
+
+**Remarque:** La ligne pointillée représente la ligne de l'équation
+$y=x$ et nous voyons que les valeurs observées et prédites sont proches.
+
+Nous pouvons également tracer la ligne de régression dans l'espace
+logarithmique et représenter les valeurs prédites (croix bleue) :
+
+```{r}
+# extract the coefficients
+hat_beta <- coef(lm2)
+hat_beta_0 <- hat_beta[1]
+hat_beta_1 <- hat_beta[2]
+
+# plot
+brca %>% ggplot(aes(x = log2(ESR1), y = log2(S100A8))) +
+    geom_point() +
+    geom_point(aes(y = pred_y), col = "blue", shape = 3) +
+    geom_function(
+        fun = function(x) return(hat_beta_0 + hat_beta_1*x), 
+        col = "red") +
+    theme_bw()
+```
+
+### Transformation inverse
+
+Nous pouvons retransformer les valeurs prédites à l'aide du modèle sur
+les données transformées en $\log_2$ avec la transformation inverse
+($z \mapsto 2^z$) et représenter la ligne de régression dans l'espace
+des données d'origine :
+
+```{r}
+brca %>% ggplot(aes(x = ESR1, y = S100A8)) +
+    geom_point() +
+    geom_point(aes(y = 2^pred_y), col = "blue", shape = 3) +
+    geom_function(
+        fun = function(x) return(2^(hat_beta_0 + hat_beta_1*log2(x))), 
+        col = "red") +
+    theme_bw()
+```
+
+### Inférence sur le résultat moyen
+
+Un modèle de régression peut également être utilisé pour la prédiction :
+et en particulier pour l'inférence du résultat moyen (c'est-à-dire la
+moyenne des réponses) pour une valeur donnée de $X=x$, i.e.
+$$\hat{g}(x)= \hat{\beta}_0 + \hat{\beta}_1 x$$
+
+-   $\hat{g}(x)$ est un estimateur de $\EE[Y\vert X=x]$
+-   Les estimateurs de paramètres sont normalement distribués et sans
+    biais $\rightarrow$ l'estimateur $\hat{g}(x)$ est également
+    normalement distribuée et non biaisée.
+
+$$\text{SE}_{\hat{g}(x)} = \hat{\sigma} \sqrt{\frac{1}{n}+\frac{(x-\bar X)^2}{\sum_{i=1}^n (X_i-\bar X)^2}}$$
+
+$$T=\frac{\hat{g}(x)-g(x)}{SE_{\hat{g}(x)}}\sim \TT_{n-2}$$
+
+On peut utiliser la fonction `predict(.)` en R pour calculer le résultat
+moyen inféré pour la réponse et les intervalles de confiance associés.
+
+```{r}
+grid <- 140:4000
+g <- predict(lm2, newdata = data.frame(ESR1 = grid), interval = "confidence")
+head(g)
+```
+
+> Remarque: Nous n'avons pas besoin de transformer les nouvelles données
+> que nous avons spécifiées pour l'expression ESR1, car nous avons
+> ajusté le modèle à l'aide d'un appel à la fonction lm() et spécifié la
+> transformation dans la formule.
+
+Nous représentons le résultat moyen déduit (en rouge) avec les limites
+supérieure et inférieure de l'intervalle de confiance (en gris) dans
+l'espace de données transformé en \$\\log_2\$ :
+
+```{r}
+newdata <- data.frame(cbind(grid = log2(grid), g))
+brca %>% ggplot(aes(x = log2(ESR1), y = log2(S100A8))) +
+    geom_point() +
+    geom_line(aes(x = grid, y = fit), newdata, col = "red") +
+    geom_line(aes(x = grid, y = lwr), newdata, color = "grey") +
+    geom_line(aes(x = grid, y = upr), newdata, color = "grey") +
+    theme_bw()
+```
+
+#### Transformation inverse
+
+Nous pouvons retransformer le résultat moyen déduit à l'aide du modèle
+sur les données transformées en $\log_2$ avec la transformation inverse
+($z \mapsto 2^z$) et représenter le résultat moyen déduit (en rouge)
+avec les limites supérieure et inférieure de l'intervalle de confiance
+(en gris) dans l'espace de données d'origine :
+
+```{r}
+newdata <- data.frame(cbind(grid, 2^g))
+brca %>% ggplot(aes(x = ESR1, y = S100A8)) +
+    geom_point() +
+    geom_line(aes(x = grid, y = fit), newdata, col = "red") +
+    geom_line(aes(x = grid, y = lwr), newdata, color = "grey") +
+    geom_line(aes(x = grid, y = upr), newdata, color = "grey") +
+    theme_bw()
+```
+
+**Q23)** Que peut on dire sur cet intervalle de confiance ?
+
+::: pencadre
+:::
+
+### Intervalles de prédiction
+
+Nous pouvons également faire une prédiction concernant l'emplacement
+d'une nouvelle observation qui serait recueillie dans le cadre d'une
+nouvelle expérience pour un patient présentant une valeur particulière
+pour son expression ESR1.
+
+Il est important de noter que cette expérience doit encore être menée.
+Nous voulons donc prédire la valeur d'expression individuelle non
+observée pour un nouveau patient.
+
+Pour une nouvelle observation indépendante $Y^*$:
+$$Y^* = g(x) + \varepsilon^*$$ avec $\varepsilon^*\sim \NN(0,\sigma^2)$
+et $\varepsilon^*$ independant des observations sur l'échantillon
+$Y_1,\ldots, Y_n$.
+
+Nous prédisons un nouveau log-S100A8 pour un patient dont le niveau
+d'expression log2-ESR1 est connu x:
+$$\hat{y}(x)=\hat{\beta}_0+\hat{\beta}_1 \times x$$
+
+```{r}
+pred <- predict(lm2, newdata = data.frame(ESR1 = grid), interval = "prediction")
+head(pred)
+```
+
+Nous représentons les limites supérieures et inférieures de l'intervalle
+de prédiction (en bleu) et les limites supérieure et inférieure de
+l'intervalle de confiance pour le résultat moyen (en gris) dans l'espace
+de données transformé en $\log_2$ :
+
+```{r}
+newdata <- data.frame(cbind(grid = log2(grid), g))
+preddata <- data.frame(cbind(grid = log2(grid), pred))
+brca %>% ggplot(aes(x = log2(ESR1), y = log2(S100A8))) +
+    geom_point() +
+    geom_line(aes(x = grid, y = fit), newdata) +
+    geom_line(aes(x = grid, y = lwr), newdata, color = "grey") +
+    geom_line(aes(x = grid, y = upr), newdata, color = "grey") +
+    geom_line(aes(x = grid, y = lwr), preddata, color = "blue") +
+    geom_line(aes(x = grid, y = upr), preddata, color = "blue") +
+    theme_bw()
+```
+
+En représentant dans l'espace de base:
+
+```{r}
+newdata <- data.frame(cbind(grid, 2^g))
+preddata <- data.frame(cbind(grid, 2^pred))
+brca %>% ggplot(aes(x = ESR1, y = S100A8)) +
+    geom_point() +
+    geom_line(aes(x = grid, y = fit), newdata) +
+    geom_line(aes(x = grid, y = lwr), newdata, color = "grey") +
+    geom_line(aes(x = grid, y = upr), newdata, color = "grey") +
+    geom_line(aes(x = grid, y = lwr), preddata, color = "blue") +
+    geom_line(aes(x = grid, y = upr), preddata, color = "blue") +
+    theme_bw()
+```
+
+**Q24)** Que remarque t'on ?
+
+::: pencadre
+:::
+
+## Somme des carrés et tableau d'ANOVA {#sum-of-squares-and-anova-table}
+
+### Somme totale des carrés (SCT)
+
+**Q25)** Quelle est la somme totale des carrés ?
+
+::: pencadre
+:::
+
+```{r out.width='100%', fig.asp=.8, fig.align='center', echo=FALSE}
+brca$log2ESR1 <- log2(brca$ESR1)
+brca$log2S100A8 <- log2(brca$S100A8)
+plot(log2S100A8 ~ log2ESR1, data = brca, xlab = "ESR1 expression (log2)", ylab = "S100A8 expression (log2)")
+abline(h = mean(brca$log2S100A8))
+for (i in 1:length(brca$log2S100A8)) lines(rep(brca$log2ESR1[i], 2), c(mean(brca$log2S100A8), brca$log2S100A8[i]), lty = 2, col = 4)
+```
+
+**Q26)** Que représente ce graphique ?
+
+::: pencadre
+:::
+
+### Somme des carrés du modèle
+
+$$\text{SCE} = \sum_{i=1}^n (\hat{y}_i - \bar{y})^2 = \sum_{i=1}^n (\hat{g}(x_i) - \bar{y})^2.$$
+
+-   Il s'agit d'une mesure de l'écart entre les prédictions sur la ligne
+    de régression et la moyenne marginale de la réponse.
+
+```{r out.width='100%', fig.asp=.8, fig.align='center',echo=FALSE}
+plot(log2S100A8 ~ log2ESR1, brca, xlab = "ESR1 expression (log2)", ylab = "S100A8 expression (log2)", cex.axis = 1.5, cex.main = 1.5, cex.lab = 1.5)
+abline(h = mean(brca$log2S100A8))
+abline(lm2, col = 2)
+points(brca$log2ESR1, lm2$fitted, pch = 2, col = 2)
+for (i in 1:length(brca$log2S100A8)) lines(rep(brca$log2ESR1[i], 2), c(mean(brca$log2S100A8), lm2$fitted[i]), lty = 2, col = 2)
+```
+
+**Q27)** Que représente ce graphique ?
+
+::: pencadre
+:::
+
+### Somme des carrés des résidus
+
+$$\text{SSR} = \sum_{i=1}^n (y_i-\hat{y}_i )^2 = \sum_{i=1}^n \left\{y_i-\hat{g}\left(x_i\right)\right\}^2$$
+
+```{r out.width='100%', fig.asp=.8, fig.align='center',echo=FALSE}
+plot(log2S100A8 ~ log2ESR1, brca, xlab = "ESR1 expression (log2)", ylab = "S100A8 expression (log2)", cex.axis = 1.5, cex.main = 1.5, cex.lab = 1.5)
+abline(lm2, col = 2)
+points(brca$log2ESR1, lm2$fitted, pch = 2, col = 2)
+for (i in 1:length(brca$log2S100A8)) lines(rep(brca$log2ESR1[i], 2), c(brca$log2S100A8[i], lm2$fitted[i]), lty = 2)
+```
+
+**Q28)** Que représente ce graphique ?
+
+::: pencadre
+:::
+
+### Coefficient R²
+
+$$ R^2 = 1-\frac{\text{SSR}}{\text{SST}}=\frac{\text{SSE}}{\text{SST}}.$$
+
+-   Fraction de la variabilité totale des résultats de l'échantillon
+    expliquée par le modèle.
+
+-   Une valeur élevée de $R^2$ indique que le modèle a le potentiel de
+    faire de bonnes prédictions (SSR faible).
+
+-   Peu indicatif pour la valeur p du test $H_0:\beta_1=0$ vs
+    $H_1:\beta_1\neq0$.
+
+    -   La p-valeur est largement déterminée par la SSR et la taille de
+        l'échantillon $n$, mais pas par la SST.
+
+    -   $R^2$ est déterminé par le SSR et la SST, mais pas par la taille
+        de l'échantillon $n$.
+
+#### Application
+
+```{r}
+summary(lm2)
+```
+
+**Q29)** Que peut on conclure ?
+
+::: pencadre
+:::
+
+```{r}
+anova(lm2)
+```
+
+**Q30)** Que peut on conclure ?
+
+::: pencadre
+:::
+
+------------------------------------------------------------------------
+
+## Exercices
+
+```{r, include=FALSE}
+options(digits=2)
+```
+
+### Exercice 1
+
+Des données bivariées reliant le nombre d'absences au claMSSoom et le
+nombre de points obtenus avant l'examen final du cours ont été
+recueillies à partir d'un échantillon aléatoire de 15 étudiants.
+
+```{r, include=FALSE, message=FALSE, warning=FALSE}
+library(readr)
+notes <- read_table("exam_pts_and_absences.txt", col_names = TRUE)
+```
+
+Voici le tableau récapitulatif des données collectées :
+
+```{r, include=FALSE, message=FALSE, warning=FALSE}
+if(!"kableExtra" %in% .packages(all.available=TRUE))
+    install.packages("kableExtra")
+library(kableExtra)
+```
+
+```{r, echo=FALSE}
+notes |> 
+    knitr::kable(format = "html", align = "cc") |> 
+    kableExtra::kable_styling(full_width = FALSE)
+```
+
+Voici le nuage de points représentant les données :
+
+```{r, echo=FALSE}
+library(ggplot2)
+ggplot(notes, aes(x=absences, y=points)) + geom_point() + theme_bw()
+```
+
+On note $x$ le nombre d'absences et $y$ le nombre de points.
+
+1.  Quelle est la corrélation entre le nombre d'absences et le nombre de
+    points obtenus par les élèves ?
+
+2.  D'après votre réponse à la question précédente et d'après les
+    chiffres du nuage de points, quel pourrait être le lien entre le
+    nombre d'absences et le nombre de points obtenus par les élèves ?
+
+3.  Comment modéliseriez-vous cette relation ?
+
+4.  Pouvez-vous calculer l'estimation des paramètres dans ce modèle ?
+
+5.  Quelles hypothèses sont généralement formulées dans ce contexte ?
+
+6.  Un élève ayant 7 absences obtiendrait probablement combien de points
+    dans le cours ? Un élève ayant 20 absences obtiendrait probablement
+    combien de points ? Avez-vous besoin de l'une des hypothèses
+    précédentes pour faire cette prédiction ?
+
+### Exercise 2
+
+Physicians feel that there is a relationship between a person's age and
+the number of days they are sick that year. A random sample of 20
+patients was obtained to this end comparing age and days sick.
+
+```{r, include=FALSE, message=FALSE, warning=FALSE}
+sick <- read_table("age_and_sick_days.txt", col_names = TRUE)
+```
+
+Voici le tableau récapitulatif des données collectées :
+
+```{r, echo=FALSE}
+sick |> 
+    knitr::kable(format = "html", align = "cc") |> 
+    kableExtra::kable_styling(full_width = FALSE)
+```
+
+On note $x$ l'âge et $y$ le nombre de jours malades.
+
+On fait une régression linéaire et on obtient le résultat suivant:
+
+```{r, include=FALSE}
+lm_mod <- lm(sickDays ~ age, data = sick)
+anova_tab <- anova(lm_mod)
+square_sum <- anova_tab$`Sum Sq`
+```
+
+Voici le nuage de points représentant les données et nous représentons
+également le modèle linéaire ajusté :
+
+```{r, echo=FALSE}
+ggplot(sick, aes(x=age, y=sickDays)) + geom_point() + 
+    geom_smooth(method = "lm", se = FALSE) +
+    theme_bw()
+```
+
+1.  Que pouvez-vous dire à propos de cette situation ? En quoi le modèle
+    linéaire est-il adapté pour remettre en question l'hypothèse du
+    médecin ?
+
+2.  Comment le modèle linéaire a-t-il été ajusté ?
+
+3.  Que pouvez-vous dire à propos de ce modèle ?
+
+4.  Combien de jours par an pensez-vous qu'une personne de 60 ans sera
+    malade ? Une personne de 600 ans ?

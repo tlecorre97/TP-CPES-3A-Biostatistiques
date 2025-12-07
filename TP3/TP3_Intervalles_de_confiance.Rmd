@@ -1,0 +1,516 @@
+---
+title: "Tutorial 2: Simulation, Estimation, Sampling variability and Robustness"
+output:
+  html_document:
+    toc: true
+  pdf_document:
+    keep_tex: true
+---
+
+::: hidden
+$$
+ \def\BB{{\mathcal{B}}}
+ \def\EE{{\mathbb{E}}}
+ \def\NN{{\mathcal{N}}}
+ \def\poi{{\mathcal{P}}}
+ \def\PP{{\mathbb{P}}}
+ \def\TT{{\mathcal{T}}}
+ \def\UU{{\mathcal{U}}}
+ \def\VV{{\mathbb{V}}}
+$$
+:::
+
+```{r setup, include=FALSE , echo=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+knitr::opts_chunk$set(comment = NA)
+knitr::opts_chunk$set(warning = FALSE, message = FALSE)
+
+if("conflicted" %in% .packages()) conflicted::conflicts_prefer(dplyr::filter)
+```
+
+## Pré-requis {#requirements}
+
+On commence par charger le package `tidyverse`.
+
+```{r requirements, results=FALSE}
+# required packages
+library(tidyverse)
+```
+
+> Remarque : nous n'aurons besoin que des packages `ggplot2` et `dplyr`, du méta-package `tidyverse`. Si vous rencontrez des problèmes lors de l'installation de `tidyverse`, vous pouvez simplement installer ces deux packages et les charger avec les commandes suivantes : `library(ggplot2)` `library(dplyr)`.
+
+Certaines fonctions personnalisées sont disponibles dans ce [fichier](https://gitbio.ens-lyon.fr/LBMC/hub/formations/ens_l3_stats/-/blob/main/tutorial_3_estimation_simulation/utils.R). Vous pouvez les charger dans R avec la commande suivante:
+
+```{r eval=FALSE}
+source("https://gitbio.ens-lyon.fr/LBMC/hub/formations/ens_l3_stats/-/raw/main/tutorial_2_estimation_simulation/utils.R?inline=false")
+```
+
+# Calculs de quantiles
+
+Voici une fonction que l'on utilisera pour visualiser les quantiles.
+
+```{r echo=FALSE}
+library(latex2exp)
+plot_interval <- function(law, argument, q1, q2, xmax = 3) {
+  library(ggplot2)
+  library(latex2exp)
+  
+  ggplot(data.frame(x = c(-xmax, xmax)), aes(x)) +
+    stat_function(
+      fun = law, args = argument, xlim = c(q1, q2), 
+      geom = "area", fill = "red", alpha = 0.3) +
+    stat_function(
+      fun = law, args = argument, xlim = c(-xmax,q1), 
+      geom = "area", fill = "blue", alpha = 0.3) +
+    stat_function(
+      fun = law, args = argument, xlim = c(q2,xmax), 
+      geom = "area", fill = "blue", alpha = 0.3) +
+    stat_function(fun = law, args = argument) + 
+    theme_bw() +
+    ylab("density f(x)") + ylim(c(-0.05,0.4)) +
+    geom_segment(
+      x = q1, y = 0.01, xend = q1, yend = -0.01, colour = "red") +
+    geom_segment(
+      x = q2, y = 0.01, xend = q2, yend = -0.01, colour = "red") +
+    annotate(
+      "text", label = TeX("$1 - \\alpha$"), x = 0, y = 0.2, 
+      size = 5, colour = "red")  +
+    annotate(
+      "text", label = TeX("$\\alpha/2$"), x = q1-0.5, y = 0.015, 
+      size = 3, colour = "blue")  +
+    annotate(
+      "text", label = TeX("$\\alpha/2$"), x = (q2+0.5), y = 0.015, 
+      size = 3, colour = "blue")  +
+    annotate(
+      "text", label = TeX("$q2$"), x = q2, y = -0.03, 
+      size = 4, colour = "red") +
+    annotate(
+      "text", label = TeX("$q1$"), x = q1, y = -0.03, 
+      size = 4, colour = "red")
+}
+
+```
+
+## Loi normale
+
+Pour calculer les quantiles, R dispose d'une fonction dédiée `qnorm`. Le code suivant permet de calculer les quantiles à 2,5% et à 97.5% et représente la loi normale et ces quantiles.
+
+```{r}
+q <- qnorm(c(0.025,0.975))
+q1 <- q[1]
+q2 <- q[2]
+plot_interval(dnorm,list(mean=0,sd=1),q1,q2)
+```
+
+**Question 1)** Réutiliser le code précédent et calculer pour le risque $\alpha=0.01$ et $\alpha=0.1$, $q_1$ et $q_2$, tels que:
+
+$$
+\mathbb{P}(q_1\leq X\leq q_2)=1-\alpha
+$$
+
+```{r}
+
+```
+
+**Question 2)** Quel phénomène observe t'on ?
+
+::: pencadre
+:::
+
+**Question 3)** Adapter ce code pour calculer les quantiles pour $\alpha=0.05$ mais avec une loi normale de moyenne $1$ et d'écart type $3$. Représenter le résultat (on pourra changer xmax).
+
+*Astuce:* On rappelle que si $X\sim N(\mu,\sigma)$ alors $\frac{X-\mu}{\sigma}\sim N(0,1)$.
+
+```{r}
+
+```
+
+## Loi du $\chi²$
+
+La loi normale que l'on a calculé précédemment est utile dans certains cas quand on veut calculer des intervalles de confiance exacts (loi normale de variance connue) et pour calculer des intervalles de confiance asymptotiques. La loi du Chi2 de paramètre k (on nomme souvent ce paramètre, le degré de liberté) donne la distribution de la somme des carrés de k variables gaussiennes:
+
+Si $Z_1,…,Z_k\sim N(0,1)$, i.i.d., alors $Z_1^2+⋯+Z_k^2\sim\chi^2_k$.
+
+Elle peut donc permettre de calculer des intervalles de confiance pour la variance (car la variance se calcule avec le carré des variables).
+
+Voici la densité de la loi du $\chi^2$, pour plusieurs valeurs du paramètre `df`(degrees of freedom):
+
+```{r}
+x <- seq(0, 20, by = 0.1)
+plot(x, dchisq(x, df = 1), type = "l", col = "red", lwd = 2,
+     main = "Densités des lois Chi2", ylab = "densité")
+lines(x, dchisq(x, df = 5), col = "blue", lwd = 2)
+lines(x, dchisq(x, df = 10), col = "green", lwd = 2)
+legend("topright", legend = c("df=1", "df=5", "df=10"),
+       col = c("red", "blue", "green"), lwd = 2)
+```
+
+**Question 3)** Tracer la densité de la loi normale et celle de la loi du $\chi^2$ de degré de liberté 1. Qu'est ce que l'on observe ?
+
+```{r}
+
+```
+
+::: pencadre
+:::
+
+**Question 4)** Adapter le code vu à la première question pour tracer les quantiles de la loi du $\chi^2$ de degré 5.
+
+```{r}
+
+```
+
+## Loi de Student $t$
+
+On a vu dans le cours que pour calculer des intervalles de confiance exacts quand la variance est inconnue, il faut utiliser la loi de Student. En effet, si $Z∼N(0,1)$ et $V\sim \chi^2_k$ indépendant, alors $T = \frac{Z}{\sqrt{V/k}} \sim t_k​$. Cette expression rappelle celle que l'on obtient quand on regarde une loi gaussienne centrée réduite. On représente ci dessous la loi de Student pour plusieurs degrés de libertés, comparée à la loi normale centrée réduite:
+
+```{r}
+x <- seq(-4, 4, by = 0.01)
+plot(x, dt(x, df = 1), type = "l", col = "red", lwd = 2,
+     main = "Densités de Student", ylab = "densité")
+lines(x, dt(x, df = 5), col = "blue", lwd = 2)
+lines(x, dnorm(x), col = "black", lwd = 2, lty=2) # comparaison normale
+legend("topright", legend = c("t(1)", "t(5)", "N(0,1)"),
+       col = c("red", "blue", "black"), lwd = 2, lty = c(1,1,2))
+```
+
+**Question 5)** Tracer la densité de la loi normale et celle de la loi de Student de degré de liberté 50. Qu'est ce que l'on observe ?
+
+```{r}
+
+```
+
+::: pencadre
+:::
+
+**Question 6)** Adapter le code vu à la première question pour tracer les quantiles de la loi de Student de degré 5.
+
+```         
+```
+
+# Pingouins d'Adelie
+
+Dans cette partie, on continue à travailler sur le jeu de données `penguins` du package `palmerpenguins` [1], que l'on avait commencé à regarder au TP2.
+
+[1] Horst AM, Hill AP, Gorman KB (2020). palmerpenguins: Palmer Archipelago (Antarctica) penguin data. R package version 0.1.0 (<https://allisonhorst.github.io/palmerpenguins/>) doi: 10.5281/zenodo.3960218
+
+On commence par charger le jeu de données.
+
+```{r}
+library(palmerpenguins)
+data(penguins)
+penguins
+```
+
+On sélectionne les pingouins d'Adelie.
+
+```{r}
+adelie_penguins <- penguins %>% filter(species == "Adelie") %>% drop_na()
+```
+
+A partir de maintenant, on s'intéresse au tableau `adelie_penguins`. et à la colonne "poids".
+
+```{r}
+adelie_penguins
+body_mass <- adelie_penguins %>% pull(body_mass_g)
+```
+
+## Pertinence du modèle
+
+Pour aller plus loin, nous devrons utiliser un modèle statistique adapté à nos données. Ici, la masse corporelle est une caractéristique numérique et continue.
+
+Dans ce cas, si la distribution empirique est symétrique, le modèle par défaut consisterait à supposer un modèle gaussien pour la caractéristique qui nous intéresse, c'est-à-dire ici la masse corporelle, car cela donne accès à divers outils statistiques (cf. plus loin).
+
+Pour utiliser un modèle gaussien, nous devons vérifier que la distribution empirique des observations est bien symétrique et ressemble à une distribution gaussienne.
+
+**Question 7)** Comparer l'histogramme avec la densité de la loi normale. Conclure sur la pertinence d'utiliser une loi normale.
+
+```{r}
+hist(body_mass, freq = FALSE, col = "lightblue", border = "white",
+     main = "Histogramme et densité normale",
+     xlab = "x")
+
+
+# Densité normale théorique
+curve(dnorm(x, mean = mean(x), sd = sd(x)),
+      add = TRUE, col = "darkgreen", lwd = 2, lty = 2)
+legend("topright", legend = c("Empirique", "Normale théorique"),
+       col = c("red", "darkgreen"), lwd = 2, lty = c(1, 2))
+
+```
+
+::: pencadre
+:::
+
+**Important** : un modèle est une version simplifiée et quantifiée de la réalité (régie par des phénomènes et des processus complexes et aléatoires). Il ne sera généralement jamais exact, mais on peut espérer qu'il soit suffisamment proche de la réalité pour être utilisé dans une analyse statistique afin d'obtenir des résultats et des conclusions pertinents sur la caractéristique étudiée.
+
+**Question 8)** Nous pouvons comparer les quantiles empiriques des observations centrées réduites aux quantiles théoriques de la distribution gaussienne standard à l'aide d'un « graphique quantile-quantile » (également appelé qqplot). Pour ce faire, vous pouvez utiliser la fonction qqnorm(). Le point doit s'aligner approximativement sur la ligne $y=x$, ce qui signifie que les quantiles empiriques correspondent approximativement aux quantiles gaussiens standard.
+
+```{r}
+qqnorm(scale(body_mass))
+abline(a=0, b=1, col = "red") # y=x line
+```
+
+Ici, nous pouvons dire que les observations sont approximativement gaussiennes. Ces résultats sont visuels et non quantitatifs (il existe des tests permettant de vérifier si un ensemble d'observations n'est pas significativement gaussien, mais cela dépasse le cadre de ce tutoriel).
+
+## Intervalle de confiance {#confidence-interval}
+
+Comme nous disposons d'un modèle gaussien, nous allons l'utiliser pour construire un intervalle de confiance pour la masse corporelle moyenne de la population des manchots Adélie (qui est inconnue, mais que nous étudions).
+
+**Question 9)** Quelles sont les limites de l'estimation empirique de la moyenne ?
+
+::: pencadre
+:::
+
+**Question 10)** On souhaite construire un intervalle de confiance. We assumed that our sample $(X_i)_{i=1,...,n}$ is i.i.d. following a Gaussian distribution of population unknown mean $\mu$ and variance $\sigma^2$. On note $\bar{X}_n$ et $S^2$, la moyenne et la variance empirique. Quelle loi va suivre $\sqrt{n} \frac{\bar{X}_n - \mu}{\sqrt{S^2}}$ ?
+
+::: pencadre
+:::
+
+**Question 11)** En déduire l'intervalle de confiance avec risque $\alpha$.
+
+::: pencadre
+:::
+
+**Question 12)** Calculez l'intervalle de confiance observé pour la masse corporelle.
+
+**Astuce:** On peut utiliser la fonction `qt()` pour calculer les quantiles de la loi de Student.
+
+```{r}
+
+```
+
+## Robustesse
+
+La robustesse d'une méthode statistique (par exemple, une méthode d'estimation) est sa capacité à ne pas être affectée par les valeurs aberrantes, c'est-à-dire les points de données qui diffèrent considérablement des autres observations.
+
+Voici des informations sur la distribution des observations dans l'échantillon concernant la masse corporelle :
+
+```{r}
+summary(body_mass)
+```
+
+Nous avons deux nouvelles observations concernant des pingouins pesant respectivement 6 000 g et 6 500 g.
+
+```{r}
+new_body_mass <- c(body_mass, 6000, 6500)
+```
+
+**Question 13)** Pourquoi ces deux nouvelles observations peuvent-elles être considérées comme des valeurs aberrantes dans l'échantillon ?
+
+::: pencadre
+:::
+
+**Question 14)** Quel pourrait être l'effet des valeurs aberrantes sur les estimateurs de la moyenne et de la variance ? Comparez l'estimation de la moyenne et de la variance dans l'échantillon d'origine et dans le nouvel échantillon.
+
+```{r}
+
+```
+
+::: pencadre
+:::
+
+**Question 15)** Lors du calcul d'un intervalle de confiance, nous pouvons vérifier sa largeur : plus il est étroit, plus la précision est bonne.
+
+Quelle est la largeur de l'intervalle de confiance calculé dans la section précédente ?
+
+```{r}
+
+```
+
+::: pencadre
+:::
+
+**Question 16)** Qu'est-ce qui pourrait influencer la largeur de cet intervalle de confiance ?
+
+::: pencadre
+:::
+
+**Question 17)** Comparez l'intervalle de confiance lorsque vous utilisez le premier échantillon `body_mass` et le deuxième échantillon `new_body_mass`.
+
+```{r}
+
+```
+
+::: pencadre
+:::
+
+------------------------------------------------------------------------
+
+### Intervalle de confiance pour la proportion
+
+Nous nous intéressons maintenant au rapport des sexes chez les manchots Adélie, c'est-à-dire à la proportion de femelles/mâles dans l'espèce (qui varie dans le règne animal et n'est pas toujours de l'ordre de 50 %-50 %).
+
+Nous codons le sexe comme une variable binaire $\{0,1\}$, indiquant si l'individu considéré est une femelle (c'est-à-dire 1 = « femelle » et 0 = « mâle »). Nous allons donc travailler sur l'estimation de la proportion de femelles au sein de cette espèce.
+
+Nous extrayons les données correspondantes :
+
+```{r}
+female <- as.integer(adelie_penguins$sex == "female")
+female
+```
+
+**Question 18)** Quelle est la proportion estimée de femelles dans l'échantillon ?
+
+```{r}
+
+```
+
+**Question 19)** Formaliser le modèle statistique que nous allons utiliser.
+
+::: pencadre
+:::
+
+**Question 20)** Quelle est la distribution de probabilité de la variable aléatoire $B_n = \sum_{i=1}^n Y_i$ où les $Y_i$ sont des variables indépendantes et identiquement distribuées suivant une distribution de Bernoulli $\BB(p)$?
+
+::: pencadre
+:::
+
+### Intervalle de confiance exact
+
+Dans cette partie, on cherche à calculer précisément l'intervalle de confiance avec risque $\alpha$ en s'appuyant sur la loi binomiale. On cherche donc à calculer $u_1$ et $u_2$ tels que :$$\PP\Big(u_1 \leq B_n \leq u_2\Big) = 1 - \alpha$$
+
+On écrit cette probabilité:
+
+$$\PP\Big(u_1 \leq B_n \leq u_2\Big) = \sum_{k = u_1}^{u_2} \frac{n!}{k!(n-k)!} p^k (1-p)^{n-k}$$
+
+On souhaite que cet intervalle soit centré. Cela signifie donc que l'on cherche $u_1$ et $u_2$ tels que:
+
+$$\PP\Big(B_n\leq u_1\Big) = \sum_{k = 0}^{u_1} \frac{n!}{k!(n-k)!} p^k (1-p)^{n-k}=\frac{\alpha}{2}$$
+
+et
+
+$$\PP\Big(B_n\geq u_2\Big) = \sum_{k = u_2}^{n} \frac{n!}{k!(n-k)!} p^k (1-p)^{n-k}=\frac{\alpha}{2}$$
+
+```{r}
+# données
+n <- length(female)
+k <- sum(female)
+p_hat <- k / n
+alpha <- 0.05
+tol <- 1e-9
+maxiter <- 1000
+
+# fonction queue droite P(X >= k) pour p
+tail_prob <- function(p, n, k) {
+  if (k > n) return(0)
+  if (k <= 0) return(1)
+  sum(dbinom(k:n, size = n, prob = p))
+}
+# fonction CDF P(X <= k)
+cdf_prob <- function(p, n, k) {
+  sum(dbinom(0:k, size = n, prob = p))
+}
+
+# borne inférieure L : résoudre P(X >= k) = alpha/2
+if (k == 0) {
+  L <- 0
+} else {
+  lo <- 0; hi <- 1
+  target <- alpha/2
+  iter <- 0
+  while ((hi - lo) > tol && iter < maxiter) {
+    mid <- (lo + hi) / 2
+    if (tail_prob(mid, n, k) > target) {
+      # f(mid) > target -> p trop grand, on descend
+      hi <- mid
+    } else {
+      lo <- mid
+    }
+    iter <- iter + 1
+  }
+  L <- (lo + hi) / 2
+}
+
+# borne supérieure U : résoudre P(X <= k) = alpha/2
+if (k == n) {
+  U <- 1
+} else {
+  lo <- 0; hi <- 1
+  target <- alpha/2
+  iter <- 0
+  while ((hi - lo) > tol && iter < maxiter) {
+    mid <- (lo + hi) / 2
+    if (cdf_prob(mid, n, k) > target) {
+      # cdf(mid) > target -> p trop petit, on monte
+      lo <- mid
+    } else {
+      hi <- mid
+    }
+    iter <- iter + 1
+  }
+  U <- (lo + hi) / 2
+}
+
+c(p_hat = p_hat, lower = L, upper = U)
+```
+
+**Question 21)** Expliquer ce que fait le code précédent.
+
+::: pencadre
+:::
+
+R est un logiciel spécialisé pour les statistiques. Ils disposent donc de fonctions qui permettent de faire directement ce type de calculs:
+
+```{r}
+binom.test(73, 146, conf.level = 0.95)$conf.int
+```
+
+**Question 22)** Comparez avec le résultat obtenu précédemment.
+
+::: pencadre
+:::
+
+**Question 23)** Calculer également les intervalles de confiance avec risque $\alpha=0.01$ et $\alpha=0.1$.
+
+```{r}
+
+
+```
+
+**Question 24)** Quel phénomène retrouvez vous ?
+
+::: pencadre
+:::
+
+### Intervalle de confiance asymptotique
+
+Si la taille de l'échantillon est suffisamment grande, on peut utiliser le théorème de la limite centrale, qui stipule que:$$\sqrt{n}\frac{\bar{Y}_n - \mu}{\sigma} \sim_n \NN(0,1)$$ où $\mu$ et $\sigma$ sont l'espérance et la variance de la variable qui suit une loi de Bernouilli $\BB(p)$.
+
+**Si la taille de l'échantillon est trop petite, nous ne pouvons pas utiliser cette méthode et nous n'avons d'autre choix que d'utiliser la méthode exacte, plus compliquée.**
+
+**Question 25)** Donner l'espérance et l'écart type d'une loi de Bernouilli.
+
+::: pencadre
+:::
+
+**Question 26)** Construisez l'intervalle de confiance pour la proportion moyenne de femelles $p$ dans la population.
+
+*Astuce:* On pourra utiliser la LGN pour remplacer $\sqrt{p(1-p)}$ par $\sqrt{\hat p(1-\hat p)}$ où $\hat p$ est l'estimation.
+
+::: pencadre
+:::
+
+**Question 27)** Calculez l'intervalle de confiance observé pour la proportion de femelles.?
+
+*Astuce*: On peut utiliser la fonction `qnorm()` pour calculer les quantiles de la loi normale.
+
+```{r}
+
+
+```
+
+On note cet intervalle de confiance $[$ `r lower_bound`, `r upper_bound` $]$.
+
+**Rappel:** On ne peut pas dire que $p$ est dans l'intervalle $[$ `r lower_bound`, `r upper_bound` $]$ avec probabilité 95%. Par contre, si on répéte l'expérience un très grand nombre de fois en calculant l'intervalle de confiance à chaque fois, l'intervalle de confiance contiendra $p$ 95% du temps.
+
+# Problème
+
+Lorsque 16 femmes âgées de 17 ans ont été sélectionnées au hasard et soumises à un test d'aérobic, la moyenne de leurs scores s'est avérée être de 37,9 avec un écart type de 7,3. Construisez un intervalle de confiance à 90 % et un intervalle de confiance à 99 % pour la moyenne. Écrivez la signification de vos résultats.
+
+```{r}
+
+```
+
+::: pencadre
+:::

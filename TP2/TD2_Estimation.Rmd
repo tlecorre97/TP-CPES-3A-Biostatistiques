@@ -1,0 +1,430 @@
+---
+title: "TD2 : Simulation, Estimation et Robustesse"
+output:
+  html_document:
+    toc: true
+  pdf_document:
+    keep_tex: true
+---
+
+Ce TD provient en grande partie du cours de Franck Picard
+
+<img src="https://i.creativecommons.org/l/by-sa/4.0/88x31.png" alt="Creative Commons License" style="border:0; height:31px;"/> This work by is licensed under a Creative Commons Attribution-ShareAlike 4.0 International License
+
+## Pré-requis {#requirements}
+
+On commence par charger le package `tidyverse`.
+
+```{r requirements, results=FALSE}
+# required packages
+library(tidyverse)
+```
+
+> Remarque : nous n'aurons besoin que des packages `ggplot2` et `dplyr`, du méta-package `tidyverse`. Si vous rencontrez des problèmes lors de l'installation de `tidyverse`, vous pouvez simplement installer ces deux packages et les charger avec les commandes suivantes : `library(ggplot2)` `library(dplyr)`.
+
+Certaines fonctions personnalisées sont disponibles dans ce [fichier](https://gitbio.ens-lyon.fr/LBMC/hub/formations/ens_l3_stats/-/blob/main/tutorial_3_estimation_simulation/utils.R). Vous pouvez les charger dans R avec la commande suivante:
+
+```{r eval=FALSE}
+source("https://gitbio.ens-lyon.fr/LBMC/hub/formations/ens_l3_stats/-/raw/main/tutorial_2_estimation_simulation/utils.R?inline=false")
+```
+
+## Lois de probabilité usuelles et simulations {#standard-probability-distributions-and-simulations}
+
+Nous allons d’abord apprendre à générer des valeurs aléatoires à partir d’une loi de probabilité donnée, c’est-à-dire à simuler des observations d’une variable aléatoire suivant une loi donnée.
+
+**Question 1)** Qu’est-ce qu’un ensemble d’observations issues d’une variable aléatoire ? Comment le définir de manière formelle ?
+
+::: pencadre
+:::
+
+------------------------------------------------------------------------
+
+### Lois de probabilité discrètes
+
+**Question 2)** Quelles sont les lois de probabilité discrètes auxquelles vous pouvez penser ? Et que permettent-elles de modéliser ?
+
+::: pencadre
+:::
+
+**Question 3)** Utilisez les fonctions R pour générer des valeurs aléatoires suivant les lois de Bernoulli, Binomiale et Poisson. Calculez la moyenne et la variance empiriques correspondantes, et comparez-les à leurs valeurs théoriques.
+
+**Indice :**
+
+```{r eval=FALSE}
+# Bernoulli B(0.3)
+obs <- rbinom(n = 100, size = 1, prob = 0.3)
+# Binomiale B(10, 0.3)
+obs <- rbinom(n = 100, size = 10, prob = 0.3)
+# Poisson P(5)
+obs <- rpois(n = 100, lambda = 5)
+```
+
+### Lois de probabilité continues
+
+**Question 4)** Quelles sont les lois de probabilité continues auxquelles vous pouvez penser ?
+
+::: pencadre
+:::
+
+**Question 5)** Utilisez les fonctions R pour générer des valeurs aléatoires suivant les lois Uniforme et Gaussienne. Calculez la moyenne et la variance empiriques correspondantes, et comparez-les à leurs valeurs théoriques.
+
+```{r eval=FALSE}
+# Uniforme U[0, 10]
+obs <- runif(n = 100, min = 0, max = 10)
+# Gaussienne N(3, 4)
+obs <- rnorm(n = 100, mean = 3, sd = 4)
+```
+
+::: pencadre
+:::
+
+### Variabilité d’échantillonnage
+
+**Question 6)** Quel est le lien entre la moyenne/variance empiriques et la moyenne/variance théoriques respectivement ?
+
+::: pencadre
+:::
+
+**Question 7)** Pourquoi la moyenne (resp. variance) empirique n’est-elle pas exactement égale à la moyenne (resp. variance) théorique dans les simulations de la section précédente ?
+
+::: pencadre
+:::
+
+**Question 8)** Nous générons plusieurs échantillons aléatoires de taille 100 suivant la loi uniforme $\UU[0,10]$ et nous calculons la moyenne empirique pour chaque échantillon. Que constatez-vous ?
+
+```{r}
+tibble(
+    mean_estim = replicate(10000, mean(runif(n = 100, min = 0, max = 10)))
+) %>% 
+    ggplot(aes(x = mean_estim)) +
+    geom_histogram()
+```
+
+::: pencadre
+:::
+
+## Comportement asymptotique
+
+### Estimation de la moyenne
+
+Nous voulons générer un échantillon aléatoire à partir d’une loi de probabilité donnée et **calculer la moyenne empirique** pour **différentes tailles d’échantillon**.
+
+**Question 9)** Le code suivant génére des échantillons aléatoires selon la loi normale centrée réduite et calcule la valeur de la moyenne empirique lorsque la taille de l’échantillon augmente. Faire de même pour la loi de Bernouilli, une loi de Poisson et une loi exponentielle.
+
+```{r}
+sample_size <- seq(10, 10000, by = 10)
+mean_estim <- sapply(sample_size, function(n) mean( rnorm(n) ))
+theoretical_mean <- 0
+plot_mean_vs_sample_size(sample_size, mean_estim, theoretical_mean)
+
+```
+
+**Question 10)** Que constatez-vous ? Quel est le nom de ce résultat ?
+
+::: pencadre
+:::
+
+**Question 11)** Reprendre le code de la question 9 pour la loi de Cauchy.
+
+```{r}
+
+```
+
+**Question 12)** Que constatez-vous ? Pourquoi la Loi des Grands Nombres ne s'applique pas ?
+
+::: pencadre
+:::
+
+------------------------------------------------------------------------
+
+### Quantification de l'incertitude sur la moyenne empirique {#quantification-de-lincertitude-sur-la-moyenne-empirique}
+
+Nous générons maintenant plusieurs échantillons aléatoires d'une taille fixe $n = 100$ à partir de la loi uniforme $\UU[0,10]$, et nous calculons la moyenne empirique de chaque échantillon.
+
+```{r}
+# générer 1000 échantillons (depuis la loi uniforme U[0,10]) de taille 100
+samples <- replicate(1000, runif(n = 100, min = 0, max = 10), simplify = FALSE)
+
+# calculer la moyenne empirique pour chaque échantillon
+mean_estim <- sapply(samples, mean)
+```
+
+**Question 13)** Représentez la distribution empirique de la moyenne empirique par un histogramme. Que pouvez-vous dire sur cette distribution ?
+
+::: pencadre
+:::
+
+```{r}
+# tracer la distribution empirique
+
+```
+
+------------------------------------------------------------------------
+
+**Question 14)** Si nous générons des données aléatoires à partir d'une distribution de probabilité donnée avec une espérance $\mu$ et une variance $\sigma^2$, quelle serait la valeur de l'espérance $E(\bar{X}_n)$ et de la variance $Var(\bar{X}_n)$ de la moyenne empirique $\bar{X}_n$ ?
+
+::: pencadre
+:::
+
+**Question 15)** On génére maintenant des échantillons aléatoires à partir de la distribution de Poisson $\poi(5)$. Que pouvez-vous observer sur la distribution de ces échantillons ?
+
+```{r}
+# Générer 1000 échantillons de taille 100 à partir de Poisson(5)
+samples <- replicate(1000, rpois(n = 100, lambda = 5), simplify = FALSE)
+# Calculer la moyenne empirique pour chaque échantillon
+mean_estim <- sapply(samples, mean)
+```
+
+::: pencadre
+:::
+
+**Question 16)** Quelle est la valeur de $\mu$ et de $\sigma$, dans ce cas ?
+
+::: pencadre
+:::
+
+**Question 17)** Représentez la distribution empirique de la moyenne empirique à travers les différents échantillons et comparez-la à la densité de la distribution gaussienne $\NN(\mu,\sigma^2/n)$.
+
+Que pouvez-vous en dire ? Quel résultat illustrons-nous ?
+
+*Astuce :* vous pouvez utiliser la fonction personnalisée `hist_mean_vs_gaussian_density(mean_estim, n, mu, sigma)`.
+
+::: pencadre
+:::
+
+```{r}
+
+```
+
+**Question 16)** Générez maintenant des échantillons à partir d'une distribution de Bernoulli $\BB(0.15)$ mais réduisez la taille de l'échantillon $n$.
+
+Représentez à nouveau la distribution empirique de la moyenne empirique à travers les différents échantillons et comparez-la à la densité de la distribution gaussienne $\NN(\mu,\sigma^2/n)$.
+
+Que pouvez-vous prévoir ? Que constatez-vous ?
+
+Astuce : quelles sont les valeurs de $\mu$ et $\sigma$ dans ce cas ?
+
+```{r}
+
+```
+
+::: pencadre
+:::
+
+## Variance empirique non biaisée {#optional-unbiased-empirical-variance}
+
+On génére un échantillon de taille $n = 50$ à partir de la loi $\NN(0,1)$, et on calculer la variance empirique sur chaque échantillon avec la fonction `var()` et avec $\hat{\sigma}^2_n = \frac{1}{n} \sum_{i=1} (X_i - \bar{X}_n)^2$.
+
+```{r}
+# Générer un échantillon
+obs <- rnorm(50)
+# Calcul de la variance empirique
+var(obs)
+# compute hat_sigma2_n
+sum((obs - mean(obs))^2) / length(obs)
+```
+
+**Question 18)** Pouvez-vous expliquer la différence entre la valeur calculée par la fonction var() et la valeur de $\hat{\sigma}^2_n$?
+
+::: pencadre
+:::
+
+**Question 19)** Expliquer ce que fait le code suivant ? Que représente ce résultat ?
+
+```{r}
+# Paramètres
+mu <- 0
+sigma2 <- 1
+Nsim <- 10000
+n_values <- 2:50  # différentes tailles d'échantillon
+
+# Stockage des biais
+biais_biaise <- numeric(length(n_values))
+biais_non_biaise <- numeric(length(n_values))
+
+for (i in seq_along(n_values)) {
+  n <- n_values[i]
+  var_biaise <- numeric(Nsim)
+  var_non_biaise <- numeric(Nsim)
+  
+  for (j in 1:Nsim) {
+    x <- rnorm(n, mean = mu, sd = sqrt(sigma2))
+    var_non_biaise[j] <- var(x)                  # R calcule non biaisé (1/(n-1))
+    var_biaise[j] <- sum((x - mean(x))^2) / n    # biaisé (1/n)
+  }
+  
+  # Calcul du biais
+  biais_biaise[i] <- mean(var_biaise) - sigma2
+  biais_non_biaise[i] <- mean(var_non_biaise) - sigma2
+}
+
+
+# Visualisation
+plot(n_values, biais_biaise, type = "o", col = "red", pch = 16,
+     ylim = range(c(biais_biaise, biais_non_biaise)),
+     xlab = "Taille de l'échantillon n",
+     ylab = "Biais de l'estimateur de variance",
+     main = "Biais des estimateurs de variance selon n")
+lines(n_values, biais_non_biaise, type = "o", col = "blue", pch = 16)
+abline(h = 0, lty = 2)  # référence biais nul
+legend("bottomright", inset = c(-0.2,0), legend = c("Biaisé (1/n)", "Non biaisé (1/(n-1))"),
+       col = c("red", "blue"), pch = 16, lty = 1, xpd = TRUE)
+
+```
+
+::: pencadre
+:::
+
+## Estimation
+
+Dans la pratique (lorsqu'on effectue des recherches scientifiques, par exemple pour analyser certaines données), on ne peut généralement pas collecter plusieurs échantillons. En effet, il n'est généralement pas possible de générer/collecter autant de données que l'on souhaite potentiellement dans plusieurs échantillons, comme on l'a fait précédemment avec les simulations. On dispose d'un échantillon de taille donnée et fixe, et on doit travailler avec celui-ci.
+
+**Question 20)** Dans ce cas, comment pouvons-nous quantifier la variabilité et l'incertitude concernant une quantité ou une caractéristique d'intérêt à partir d'un seul échantillon (par exemple en utilisant une seule valeur de la moyenne empirique et de la covariance empirique) ?
+
+::: pencadre
+:::
+
+Dans cette section, nous allons effectuer une analyse de données réelles. Nous travaillerons avec l'ensemble de données sur les pingouins du package `palmerpenguins` [1].
+
+[1] Horst AM, Hill AP, Gorman KB (2020). palmerpenguins: Palmer Archipelago (Antarctica) penguin data. R package version 0.1.0 (<https://allisonhorst.github.io/palmerpenguins/>) doi: 10.5281/zenodo.3960218
+
+Nous chargeons d'abord l'ensemble de données. Il contient diverses caractéristiques physiques de pingouins échantillonnés à partir de différentes populations (différentes espèces dans ce cas).
+
+```{r}
+library(palmerpenguins)
+data(penguins)
+penguins
+```
+
+We will focus on the "Adelie" penguin species. We select the corresponding individuals and remove any individual with missing data.
+
+```{r}
+adelie_penguins <- penguins %>% filter(species == "Adelie") %>% drop_na()
+```
+
+For now on, we will work with the `adelie_penguins` data table.
+
+```{r}
+adelie_penguins
+```
+
+**Question 21)** Combien d'observations contient le jeu de données `adelie_penguins` ?
+
+::: pencadre
+:::
+
+### Formalisation du problème statistique
+
+Supposons que nous voulions étudier un certain attribut/une certaine caractéristique des manchots Adélie, par exemple leur masse corporelle.
+
+**Question 22)** Comment procéderions-nous ? Formaliser le problème d'un point de vue statistique.
+
+::: pencadre
+:::
+
+### Quantification de l'incertitude d'échantillonnage
+
+**Question 23)** Comment quantifier l'incertitude et la variabilité concernant l'attribut/la caractéristique d'intérêt dans l'ensemble de la population à partir d'un seul échantillon ?
+
+En particulier, quels outils pouvons-nous utiliser pour construire une distribution de probabilité concernant la moyenne empirique de cet attribut/cette caractéristique d'intérêt ?
+
+::: pencadre
+:::
+
+### Statistiques descriptives
+
+On regade la colonne qui concerne le poids des pingouins (colonne `body_mass_g` dans la table `adelie_penguin` ).
+
+```{r}
+body_mass <- adelie_penguins %>% pull(body_mass_g)
+```
+
+**Question 24)** Calculez la moyenne empirique, la variance empirique et la masse corporelle des manchots Adélie à l'aide de la fonction R correspondante.
+
+Vous pouvez également calculer l'écart type empirique.
+
+Pour la variance, devons-nous diviser par $n$ ou par $n-1$ ?
+
+```{r}
+
+```
+
+::: pencadre
+:::
+
+**Question 25)** Représenter la masse corporelle sur un histogramme (on choisira le nombre de bins avec attention) et sur un boxplot (voir TP1).
+
+```{r}
+
+```
+
+### Pertinence du modèle
+
+Pour aller plus loin, nous devrons utiliser un modèle statistique adapté à nos données. Ici, la masse corporelle est une caractéristique numérique et continue.
+
+Dans ce cas, si la distribution empirique est symétrique, le modèle par défaut consisterait à supposer un modèle gaussien pour la caractéristique qui nous intéresse, c'est-à-dire ici la masse corporelle, car cela donne accès à divers outils statistiques (cf. plus loin).
+
+Pour utiliser un modèle gaussien, nous devons vérifier que la distribution empirique des observations est bien symétrique et ressemble à une distribution gaussienne.
+
+**Question 26)** Comparer l'histogramme avec la densité de la loi normale. Conclure sur la pertinence d'utiliser une loi normale.
+
+```{r}
+
+```
+
+::: pencadre
+:::
+
+**Important** : un modèle est une version simplifiée et quantifiée de la réalité (régie par des phénomènes et des processus complexes et aléatoires). Il ne sera généralement jamais exact, mais on peut espérer qu'il soit suffisamment proche de la réalité pour être utilisé dans une analyse statistique afin d'obtenir des résultats et des conclusions pertinents sur la caractéristique étudiée.
+
+### Robustesse
+
+La robustesse d'une méthode statistique (par exemple, une méthode d'estimation) est sa capacité à ne pas être affectée par les valeurs aberrantes, c'est-à-dire les points de données qui diffèrent considérablement des autres observations.
+
+Voici des informations sur la distribution des observations dans l'échantillon concernant la masse corporelle :
+
+```{r}
+summary(body_mass)
+```
+
+Nous avons deux nouvelles observations concernant des pingouins pesant respectivement 6 000 g et 6 500 g.
+
+```{r}
+new_body_mass <- c(body_mass, 6000, 6500)
+```
+
+**Question 27)** Pourquoi ces deux nouvelles observations peuvent-elles être considérées comme des valeurs aberrantes dans l'échantillon ?
+
+::: pencadre
+:::
+
+**Question 28)** Quel pourrait être l'effet des valeurs aberrantes sur les estimateurs de la moyenne et de la variance ? Comparez l'estimation de la moyenne et de la variance dans l'échantillon d'origine et dans le nouvel échantillon.
+
+```{r}
+
+```
+
+::: pencadre
+:::
+
+### Biais d'échantillonage
+
+Nous calculons la masse corporelle moyenne des hommes et des femmes de l'échantillon.
+
+```{r}
+adelie_penguins %>% group_by(sex) %>% summarise(mean_body_mass = mean(body_mass_g))
+```
+
+**Question 29)** Les pingouins mâles passent un peu plus de temps à couver que les pingouins femelles. On suppose que l'on obtient ces données en capturant des pingouins lorsqu'ils chassent. Quel pourrait être le problème ici lors de l'étude de la masse corporelle chez cette espèce ?
+
+::: pencadre
+:::
+
+**Question 30)** Est ce que notre échantillon est équilibré mâle/femelle ? Comment y remédier si ce n'est pas le cas ?
+
+```{r}
+
+```
+
+::: pencadre
+:::

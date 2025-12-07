@@ -1,0 +1,624 @@
+---
+## https://www.gnu.org/licenses/agpl-3.0.txt
+title: "Tutorial 3: Statistical testing"
+output:
+  html_document:
+    toc: true
+editor_options: 
+  markdown: 
+    wrap: 72
+---
+
+Ce TD provient en grande partie du cours de Franck Picard
+
+![Creative Commons
+License](https://i.creativecommons.org/l/by-sa/4.0/88x31.png){alt="Creative Commons License"
+style="border:0; height:31px;"} This work by is licensed under a
+Creative Commons Attribution-ShareAlike 4.0 International License
+
+This pratical is heavily inspired by the work of [Yury
+Zablotski](https://yury-zablotski.netlify.app/) and [Benjamin
+Yakir](https://eleuven.github.io/statthink/)
+
+::: hidden
+$$
+ \def\BB{{\mathcal{B}}}
+ \def\EE{{\mathbb{E}}}
+ \def\NN{{\mathcal{N}}}
+ \def\poi{{\mathcal{P}}}
+ \def\PP{{\mathbb{P}}}
+ \def\TT{{\mathcal{T}}}
+ \def\UU{{\mathcal{U}}}
+ \def\VV{{\mathbb{V}}}
+$$
+:::
+
+```{r setup, include=FALSE , echo=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+knitr::opts_chunk$set(comment = NA)
+knitr::opts_chunk$set(warning = FALSE, message = FALSE) 
+
+if("conflicted" %in% .packages()) conflicted::conflicts_prefer(dplyr::filter)
+```
+
+## Introduction
+
+Le test d’hypothèse vise à répondre à la question : *Existe-t-il un
+phénomène au sens statistique ?* L’approche de base consiste à
+déterminer si les données observées peuvent ou non être raisonnablement
+expliquées par un modèle de hasard qui n’implique pas le phénomène.
+
+Une fois le modèle statistique défini, le processus de test d’une
+hypothèse statistique peut être divisé en trois étapes :
+
+1.  **Formulation des hypothèses** :
+
+-   $H_0$ : ensemble des valeurs de paramètres pour lesquelles le
+    phénomène est absent — **l’hypothèse nulle**
+-   $H_1$ : **l’hypothèse alternative**
+
+2.  **Spécification du test** :
+
+-   La **règle de décision** est composée d’une statistique et d’un
+    sous-ensemble de valeurs de cette statistique qui correspondent à la
+    **rejet de l’hypothèse nulle**
+-   La statistique est appelée **statistique de test**
+-   Le sous-ensemble de valeurs est appelé **région de rejet**
+
+3.  **Prise de la décision finale** :
+
+-   Calculer la valeur observée de la statistique de test et vérifier
+    **si cette valeur appartient ou non à la région de rejet**.
+
+Lors de la construction d’un test statistique, on effectue un
+**compromis** entre deux types d’erreurs :
+
+-   **Erreur de type I** : rejeter une hypothèse nulle vraie
+-   **Erreur de type II** : ne pas rejeter une hypothèse nulle fausse
+
+La règle de décision du test est conçue pour **assurer une probabilité
+acceptable de commettre une erreur de type I**. Réduire la probabilité
+d’une **erreur de type II est souhaitable, mais secondaire**.
+
+La **puissance statistique** est la probabilité de rejeter l’hypothèse
+nulle lorsque l’état réel correspond à l’hypothèse alternative :
+
+$$\text{Puissance statistique} = 1 − \text{Probabilité d’erreur de type II}$$
+
+La **valeur p** est une fonction des données. La valeur $p$ correspond
+au niveau de signification du test pour lequel la valeur observée de la
+statistique sert de seuil. Cela permet de contrôler **l’erreur de type
+I**.
+
+$$p\text{-value} = P(|T| > |t|)$$
+
+Une puissance statistique de $80\%$ (bien que plus élevée soit
+préférable) et un niveau de signification de $5\%$ sont souvent
+considérés comme acceptables. Cela signifie :
+
+1.  $80\%$ de chances de détecter un effet réel (vrai positif)
+2.  $20\%$ de chances de manquer un effet réel (faux négatif)
+3.  $95\%$ de chances de détecter l’absence d’effet (vrai négatif)
+4.  $5\%$ de chances de détecter un effet inexistant (faux positif)
+
+Dans ce TP, vous allez mettre en pratique toutes ces notions.
+
+### Packages
+
+Pour ce TP, vous aurez besoin des packages suivants :
+
+```{r echo=T, message=F}
+library(tidyverse)
+library(palmerpenguins)
+library(pwr)
+```
+
+Certaines fonctions personnalisées sont disponibles dans ce
+[fichier](https://gitbio.ens-lyon.fr/LBMC/hub/formations/ens_l3_stats/-/blob/main/tutorial_3_tests/utils.R).
+Vous pouvez les charger dans R avec la commande suivante :
+
+```{r eval=F}
+source("https://gitbio.ens-lyon.fr/LBMC/hub/formations/ens_l3_stats/-/raw/main/tutorial_3_tests/utils.R?inline=false")
+```
+
+### Chargement des données
+
+Nous allons travailler sur le célèbre jeu de données *Palmer penguins*.
+Ce jeu de données constitue une étude intégrative de l’écologie de
+reproduction et de la structure des populations des manchots Pygoscelis
+le long de la péninsule antarctique occidentale. Ces données ont été
+collectées entre 2007 et 2009 par le Dr Kristen Gorman dans le cadre du
+Palmer Station Long Term Ecological Research Program, faisant partie du
+US Long Term Ecological Research Network.
+
+Les données `palmerpenguins` contiennent des mesures de taille pour
+trois espèces de manchots observées sur trois îles de l’archipel Palmer,
+en Antarctique.
+
+![](https://gitbio.ens-lyon.fr/LBMC/hub/formations/ens_l3_stats/-/raw/main/tutorial_3_tests/img/iter_penguins.png)
+
+La librairie `palmerpenguins` charge le jeu de données `penguins` dans
+votre environnement R. Si vous n’êtes pas familier avec les `tibble`,
+sachez simplement qu’ils sont équivalents aux `data.frame`.
+
+```{r}
+penguins
+data <- penguins %>% drop_na()
+```
+
+Vous pouvez utiliser la fonction `summary()` pour obtenir les moments
+pertinents de chaque variable (colonne).
+
+```{r}
+summary(data)
+```
+
+**Q1)** Quel est le nombre de pingouins Gentoo ?
+
+::: pencadre
+:::
+
+## Valeur $p$ empirique
+
+**Q2)** Quel est le ratio observé des sexes chez les manchots Gentoo,
+indépendamment de leur localisation ?
+
+```{r}
+data %>% 
+    dplyr::filter(species == "Gentoo") %>% 
+    summarize(
+        n_female = sum(sex == "female"),
+        size = n(),
+        ratio = n_female / size,
+    )
+```
+
+Nous nous demandons si le ratio des sexes chez les manchots Gentoo,
+indépendamment de leur localisation, est différent de $0.5$.
+
+**Q3)** Comment formuleriez-vous cette question en termes d’hypothèse
+nulle et d’hypothèse alternative ? Quels paramètres du modèle allez-vous
+étudier ?
+
+::: pencadre
+:::
+
+**Q4)** Quelle est la région de rejet ?
+
+::: pencadre
+:::
+
+**Q5)** Comment simuleriez-vous cet échantillon (avec quelle loi de
+probabilité) sous $H_0$ (avec quelles valeurs des paramètres) ?
+
+::: pencadre
+:::
+
+**Q6)** Calculez une distribution empirique du ratio des sexes avec cet
+outil, en générant $1000$ échantillons sous l’hypothèse nulle.
+
+::: pencadre
+:::
+
+```{r}
+empirical_h0 <- tibble(
+        n_female = rbinom(1000, size=119, prob=0.5)
+    ) %>% 
+    mutate(
+        ratio = n_female / 119
+    )
+```
+
+**Q7)** Avec cette simulation, comment pourriez-vous calculer la
+probabilité d’observer un échantillon avec un ratio des sexes aussi
+faible que $0.487395$ sous $H_0$ ?
+
+::: pencadre
+:::
+
+```{r}
+empirical_h0 <- empirical_h0 %>% 
+    mutate(
+        lower = ratio < 0.487395
+    )
+mean(empirical_h0$lower)
+```
+
+```{r}
+empirical_h0 %>% 
+    ggplot(aes(x = ratio)) +
+    stat_ecdf(geom = "step") +
+    geom_vline(xintercept = 0.487395, col = "green") +
+    geom_hline(yintercept = mean(empirical_h0$lower), col = "red") +
+    theme_bw()
+```
+
+Nous avons un test bilatéral, il faut donc prendre en compte la
+probabilité d’être supérieure à $0.5$:
+
+```{r}
+empirical_h0 <- empirical_h0 %>% 
+    mutate(
+        lower = ratio < 0.487395,
+        upper = ratio > 1- 0.487395
+    )
+mean(empirical_h0$lower | empirical_h0$upper)
+```
+
+Cette valeur est appelée la valeur $p$ empirique associée au rejet de
+$H_0$. Nous avons plus de $0.8$ de probabilité que $H_0$ soit vraie.
+
+R dispose d'une fonction qui permet de faire ce calcul directement sans
+avoir à simuler des lois binomiales. C'est la fonction `pbinom`qui donne
+la fonction de répartition cumulative d'une loi binomiale:
+`pbinom(q, size, prob, lower.tail = TRUE)` retourne la valeur de
+$\mathbb{P}(X\le q)$ et `pbinom(q, size, prob, lower.tail = FALSE)`
+retourne la valeur de $\mathbb{P}(X> q)$. C'est en quelque sorte,
+l'inverse des fonctions qui nous donnait les quantiles aux TPs
+précédents.
+
+**Q9)** Calculer la p-valeur dans ce cas (on doit trouver 0.85463).
+
+::: pencadre
+:::
+
+```{r}
+
+```
+
+**Q10)** Qu'est ce qui rend la p-valeur empirique proche de la p-valeur
+?
+
+::: pencadre
+:::
+
+## Test de Student pour un échantillon
+
+Chez le manchot empereur, les mâles et les femelles sont similaires en
+plumage et en taille, atteignant 100 cm de longueur et pesant entre 22
+et 45 kg ($\mu_0 = 33500$ g) ([source
+Wikipedia](https://fr.wikipedia.org/wiki/Manchot_empereur)).
+
+Nous pouvons nous demander si les manchots Gentoo, qui sont les plus
+lourds des 3 espèces, pourraient être confondus avec un manchot empereur
+en se basant sur leur poids.
+
+```{r}
+data %>% 
+    group_by(species) %>% 
+    summarise(
+        mean(body_mass_g)
+    )
+```
+
+**Q11)** Comment formuleriez-vous cette question en termes d’hypothèse
+nulle et d’hypothèse alternative ?
+
+::: pencadre
+:::
+
+**Q11)** A partir des deux graphiques ci dessous, peut-on considérer que
+la distribution des poids des manchots Gentoo suit une loi normale ?
+
+```{r}
+data %>% 
+    filter(species == "Gentoo") %>% 
+    ggplot() +
+    geom_histogram(aes(x = body_mass_g), binwidth = 100) +
+    theme_bw()
+```
+
+```{r}
+data %>% 
+    filter(species == "Gentoo") %>% 
+    ggplot(aes(sample=body_mass_g)) + 
+    stat_qq() +
+    stat_qq_line()
+```
+
+**Q12)** Quelle statistiques de test proposez vous ?
+
+::: pencadre
+:::
+
+### Valeur $t$
+
+La **valeur** $t$ est une mesure de similarité entre la moyenne observée
+et la moyenne attendue, mise à l’échelle par l’erreur standard.
+
+$$t\text{-value} = \frac{\text{moyenne} - \text{moyenne attendue}}{\text{erreur standard}}$$
+avec $\text{erreur standard} = \frac{S(X)}{\sqrt{n}}$
+
+**Q13)** Quelle est la distribution du numérateur et du dénominateur ?
+
+::: pencadre
+:::
+
+La valeur $t$ suit une distribution connue : la **distribution de
+Student** avec $n-1$ degrés de liberté.
+
+Vous pouvez utiliser la commande `t.test()` pour tester $H_0$.
+
+```{r}
+gentoo_weight <- data %>% filter(species == "Gentoo") %>% 
+    pull(body_mass_g)
+
+t.test(gentoo_weight, mu = 33500)
+```
+
+La sortie de la fonction `t.test()` vous fournit :
+
+-   la **valeur** $t$ : $-617.96$\
+-   les **degrés de liberté** : $118$\
+-   la **valeur** $p$ : $2.2\times 10^{-16}$\
+-   $\widehat{\mu}(X)$ : $5092.437$\
+-   un **intervalle de confiance à** $95\%$ pour $\widehat{\mu}(X)$ :
+    $[5001.403, 5183.471]$
+
+**Q14)** Conclure à partir du retour de cette fonction.
+
+::: pencadre
+:::
+
+## Test de Student pour deux échantillons
+
+Au lieu de comparer nos manchots Gentoo à une référence, nous voulons
+maintenant comparer les poids des manchots Adélie et des manchots à
+jugulaire (Chinstrap).
+
+```{r}
+data %>% 
+    group_by(species) %>% 
+    summarise(
+        mean(body_mass_g)
+    )
+```
+
+**Q15)** D’après les moyennes observées, quelle hypothèse
+souhaiteriez-vous tester ?
+
+::: pencadre
+:::
+
+Nous allons extraire les poids des manchots échantillonnés par espèce.
+
+```{r}
+adelie_weight <- data %>% filter(species == "Adelie") %>% 
+    pull(body_mass_g)
+chinstrap_weight <- data %>% filter(species == "Chinstrap") %>% 
+    pull(body_mass_g)
+```
+
+Comme pour le test de Student pour un échantillon, nous allons utiliser
+la statistique $t$. Cependant, il existe deux versions de cette
+statistique pour le cas de deux échantillons :
+
+-   Une statistique pour le cas où $\sigma_a^2 = \sigma_c^2$, avec
+    $\sigma_a^2$ la variance des poids des manchots Adélie et
+    $\sigma_c^2$ la variance des poids des manchots à jugulaire
+    (Chinstrap)
+-   Une statistique pour le cas où $\sigma_a^2 \neq \sigma_c^2$
+
+```{r}
+data %>% 
+    group_by(species) %>% 
+    summarise(
+        mean(body_mass_g),
+        var(body_mass_g),
+        sd(body_mass_g),
+    )
+```
+
+Nous verrons plus tard comment tester $H_0 : \sigma_a^2 = \sigma_c^2$.
+
+En attendant, nous travaillerons sous l’hypothèse que les variances ne
+sont pas égales entre les deux espèces, ce qui est le comportement par
+défaut de la fonction `t.test()`.
+
+### Hypothèse bilatérales
+
+```{r}
+t.test(adelie_weight, chinstrap_weight)
+```
+
+**Q16)** Quelles sont les différences par rapport à la sortie du test de
+Student pour un échantillon ?
+
+::: pencadre
+:::
+
+**Q17)** Que peut on conclure sur $H_0$: $\mu_a = \mu_c$ ?
+
+::: pencadre
+:::
+
+Le graphique suivant affiche la valeur $t$ observée sous forme de ligne
+noire verticale et la zone de rejet pour un $\alpha$ donné en rouge.
+Vous pouvez modifier le paramètre `alpha`.
+
+```{r}
+plot_student_2_alpha_twosided(adelie_weight, chinstrap_weight, alpha = 0.05)
+```
+
+**Q18** Pour quelle valeur de alpha, est ce que la valeur de t est
+atteinte par la zone de rejet ? Quel est l'interprétation ?
+
+::: pencadre
+:::
+
+### Hypothèse unilatérale
+
+Nous voulons maintenant tester si les manchots Adélie sont plus légers
+que les manchots à jugulaire (Chinstrap).
+
+**Q19)** Quelle est notre hypothèse nulle ?
+
+::: pencadre
+:::
+
+**Q20)** Nous pouvons utiliser l’option
+`alternative = c("two.sided", "less", "greater")`. La valeur par défaut
+est `"two.sided"`. Quelle option entre `"less"` et `"greater"`
+devriez-vous utiliser ?
+
+```{r}
+t.test(adelie_weight, chinstrap_weight, alternative = "")
+```
+
+::: pencadre
+:::
+
+Ici, la valeur $p$ est différente de celle calculée pour le test
+bilatéral, car nous ne considérons que la probabilité que la différence
+réelle des moyennes soit inférieure à zéro, en ignorant les possibilités
+supérieures à zéro.
+
+Pour ces trois graphiques, la zone rouge sous la courbe est la même.
+Vous pouvez modifier le paramètre `alpha`.
+
+```{r}
+plot_student_2_alpha_twosided(adelie_weight, chinstrap_weight, alpha=0.05)
+plot_student_2_alpha_less(adelie_weight, chinstrap_weight, alpha=0.05)
+plot_student_2_alpha_greater(adelie_weight, chinstrap_weight, alpha=0.05)
+```
+
+### Variance homogène
+
+Nous avons fait l’hypothèse que $\sigma_a^2 \neq \sigma_c^2$, nous nous
+intéressons maintenant au cas du test $\sigma_a^2 = \sigma_c^2$.
+
+Pour $\sigma_a^2 \neq \sigma_c^2$, nous avons :
+
+$$T(X) = \frac{\overline{X_a} -\overline{X_c} }{\sqrt{S^2(X_a)/n_a+S^2(X_c)/n_c}}$$
+
+Pour $\sigma_a^2 = \sigma_c^2$, nous avons :
+
+$$T(X) = \frac{\overline{X_a} -\overline{X_c} }{S(X_{ac}) \sqrt{ 1/n_a + 1/n_c}}$$
+
+**Q21)**Refaites le test. Vous pouvez utiliser l’option `var.equal = T`
+de la fonction `t.test()` pour explorer cette question.
+
+::: pencadre
+:::
+
+```{r}
+t.test(adelie_weight, chinstrap_weight, var.equal = T)
+```
+
+## Analyse de puissance
+
+La **puissance statistique** est la probabilité de rejeter l’hypothèse
+nulle lorsque l’état réel correspond à l’hypothèse alternative.
+
+$$\text{Puissance statistique} = 1 − \text{Probabilité d’erreur de type II}$$
+
+Pour les tests statistiques, la puissance d’un test dépend de **quatre
+critères** :
+
+1.  la **taille de l’échantillon** : un échantillon plus grand facilite
+    la détection de l’effet et augmente donc la puissance statistique de
+    l’expérience ;
+2.  le **niveau de signification** : plus le seuil est élevé, mieux
+    c’est, car cela augmente la puissance d’un test et la probabilité
+    d’obtenir un résultat statistiquement significatif, tout en
+    diminuant le nombre d’observations nécessaires pour obtenir un
+    résultat significatif ;
+3.  la **taille de l’effet** : la formule pour décrire la taille de
+    l’effet diffère selon le test. Plus la taille de l’effet est grande,
+    plus la puissance pour le détecter sera élevée ;
+4.  la **puissance statistique** : la probabilité de détecter un effet
+    réel (vrai positif). L’objectif est de maximiser la puissance
+    statistique de l’expérience tout en minimisant la taille de
+    l’échantillon.
+
+Connaître trois de ces éléments permet d’estimer le quatrième.
+
+Vous pouvez utiliser une **analyse de puissance avant une expérience**
+pour calculer la taille optimale de l’échantillon pour une confiance
+(puissance) donnée. Vous pouvez également réaliser une **analyse de
+puissance après une expérience ou un échantillonnage** pour déterminer
+la puissance de votre expérience et montrer la plausibilité de vos
+résultats.
+
+```{r}
+library(pwr)
+```
+
+Le package `pwr` utilise la définition de la taille d’effet de Cohen
+comme paramètre. Pour le test de Student à deux échantillons, la formule
+de la **taille d’effet** est la suivante :
+
+$$\text{taille d’effet} = \frac{E(X_a) - E(X_b)}{\sqrt{\frac{S^2(X_a) + S^2(X_b)}{2}}}$$
+
+**Q22)** Que se passe-t-il avec la taille d’effet lorsque l’écart-type
+augmente ?
+
+::: pencadre:::
+:::
+
+### Puissance
+
+Vous pouvez utiliser la fonction `pwr.t2n.test()` pour étudier la
+relation entre :
+
+1.  la **taille de l’échantillon** : `n1` et `n2`\
+2.  le **niveau de signification** : `sig.level`\
+3.  la **taille d’effet** : `d`\
+4.  la **puissance statistique** : `power`
+
+Définir l’un de ces paramètres à `NULL` indique à la fonction de le
+calculer à partir des trois autres.
+
+```{r}
+pwr.t2n.test(
+    n1 = length(adelie_weight),
+    n2 = length(chinstrap_weight),
+    d = effect_size_t(adelie_weight, chinstrap_weight),
+    sig.level = 0.05,
+    power = NULL
+)
+```
+
+**Q23)** Que pensez de la puissance (`power`) de nos analyses
+précédentes ?
+
+::: pencadre
+:::
+
+**Q24)** Combien de manchots aurait-il fallu pour détecter une
+différence de poids entre les deux populations ? Pour cela, on peut
+fixer `power` à 0.8 et utiliser la fonction `pwr.t.test()`, qui possède
+un paramètre unique `n` pour des groupes de taille égale.
+
+::: pencadre
+:::
+
+### Taille d’effet
+
+Lorsque nous planifions une expérience, en plus de la **puissance**
+exacte, nous ne connaissons souvent pas la **taille de l’effet** à
+l’avance. Une analyse de puissance peut vous aider à déterminer la
+taille de votre échantillon.
+
+**Q25)** Jouez avec les paramètres de la fonction suivante pour observer
+leur impact sur la taille d’échantillon nécessaire pour détecter
+l’effet. La ligne pointillée correspond à une puissance de $0.5$.
+
+::: pencadre
+:::
+
+```{r}
+plot_effect_size(
+    effect_sizes = seq(from = 0.1, to = 1.5, length.out = 20),
+    power = 0.8,
+    sig_level = 0.05
+)
+```
+
+```{r}
+plot_effect_size_power(
+    effect_sizes = seq(from = 0.3, to = 1.5, length.out = 20),
+    powers = seq(from = 0.5, to = 0.95, by = 0.1),
+    sig_level = 0.05
+)
+```

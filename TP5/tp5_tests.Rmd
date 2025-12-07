@@ -1,0 +1,322 @@
+---
+## https://www.gnu.org/licenses/agpl-3.0.txt
+title: "Tutorial 3: Statistical testing"
+output:
+  html_document:
+    toc: true
+editor_options: 
+  markdown: 
+    wrap: 72
+---
+
+La première partie du TD vient du cours de Franck Picard. La seconde est
+inspirée par la vidéo:
+<https://www.youtube.com/watch?v=lG4VkPoG3ko&t=8s>
+
+![Creative Commons
+License](https://i.creativecommons.org/l/by-sa/4.0/88x31.png){alt="Creative Commons License"
+style="border:0; height:31px;"} This work by is licensed under a
+Creative Commons Attribution-ShareAlike 4.0 International License
+
+This pratical is heavily inspired by the work of [Yury
+Zablotski](https://yury-zablotski.netlify.app/) and [Benjamin
+Yakir](https://eleuven.github.io/statthink/)
+
+::: hidden
+$$
+ \def\BB{{\mathcal{B}}}
+ \def\EE{{\mathbb{E}}}
+ \def\NN{{\mathcal{N}}}
+ \def\poi{{\mathcal{P}}}
+ \def\PP{{\mathbb{P}}}
+ \def\TT{{\mathcal{T}}}
+ \def\UU{{\mathcal{U}}}
+ \def\VV{{\mathbb{V}}}
+$$
+:::
+
+```{r setup, include=FALSE , echo=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+knitr::opts_chunk$set(comment = NA)
+knitr::opts_chunk$set(warning = FALSE, message = FALSE) 
+
+if("conflicted" %in% .packages()) conflicted::conflicts_prefer(dplyr::filter)
+```
+
+## Packages
+
+Pour ce TP, vous aurez besoin des packages suivants :
+
+```{r echo=T, message=F}
+library(tidyverse)
+library(palmerpenguins)
+library(pwr)
+```
+
+Certaines fonctions personnalisées sont disponibles dans ce
+[fichier](https://gitbio.ens-lyon.fr/LBMC/hub/formations/ens_l3_stats/-/blob/main/tutorial_3_tests/utils.R).
+Vous pouvez les charger dans R avec la commande suivante :
+
+```{r}
+source("https://gitbio.ens-lyon.fr/LBMC/hub/formations/ens_l3_stats/-/raw/main/tutorial_3_tests/utils.R?inline=false")
+```
+
+```{r}
+penguins
+data <- penguins %>% drop_na()
+```
+
+```{r}
+adelie_weight <- data %>% filter(species == "Adelie") %>% 
+    pull(body_mass_g)
+chinstrap_weight <- data %>% filter(species == "Chinstrap") %>% 
+    pull(body_mass_g)
+```
+
+## Analyse de puissance
+
+La **puissance statistique** est la probabilité de rejeter l’hypothèse
+nulle lorsque l’état réel correspond à l’hypothèse alternative.
+
+$$\text{Puissance statistique} = 1 − \text{Probabilité d’erreur de type II}$$
+
+Pour les tests statistiques, la puissance d’un test dépend de **quatre
+critères** :
+
+1.  la **taille de l’échantillon** : un échantillon plus grand facilite
+    la détection de l’effet et augmente donc la puissance statistique de
+    l’expérience ;
+2.  le **niveau de signification** : plus le seuil est élevé, mieux
+    c’est, car cela augmente la puissance d’un test et la probabilité
+    d’obtenir un résultat statistiquement significatif, tout en
+    diminuant le nombre d’observations nécessaires pour obtenir un
+    résultat significatif ;
+3.  la **taille de l’effet** : la formule pour décrire la taille de
+    l’effet diffère selon le test. Plus la taille de l’effet est grande,
+    plus la puissance pour le détecter sera élevée ;
+4.  la **puissance statistique** : la probabilité de détecter un effet
+    réel (vrai positif). L’objectif est de maximiser la puissance
+    statistique de l’expérience tout en minimisant la taille de
+    l’échantillon.
+
+Connaître trois de ces éléments permet d’estimer le quatrième.
+
+Vous pouvez utiliser une **analyse de puissance avant une expérience**
+pour calculer la taille optimale de l’échantillon pour une confiance
+(puissance) donnée. Vous pouvez également réaliser une **analyse de
+puissance après une expérience ou un échantillonnage** pour déterminer
+la puissance de votre expérience et montrer la plausibilité de vos
+résultats.
+
+```{r}
+library(pwr)
+```
+
+Le package `pwr` utilise la définition de la taille d’effet de Cohen
+comme paramètre. Pour le test de Student à deux échantillons, la formule
+de la **taille d’effet** est la suivante :
+
+$$\text{taille d’effet} = \frac{E(X_a) - E(X_b)}{\sqrt{\frac{S^2(X_a) + S^2(X_b)}{2}}}$$
+
+**Q1)** Que se passe-t-il avec la taille d’effet lorsque l’écart-type
+augmente ?
+
+::: pencadre:::
+:::
+
+### Puissance
+
+Vous pouvez utiliser la fonction `pwr.t2n.test()` pour étudier la
+relation entre :
+
+1.  la **taille de l’échantillon** : `n1` et `n2`\
+2.  le **niveau de signification** : `sig.level`\
+3.  la **taille d’effet** : `d`\
+4.  la **puissance statistique** : `power`
+
+Définir l’un de ces paramètres à `NULL` indique à la fonction de le
+calculer à partir des trois autres.
+
+```{r}
+pwr.t2n.test(
+    n1 = length(adelie_weight),
+    n2 = length(chinstrap_weight),
+    d = effect_size_t(adelie_weight, chinstrap_weight),
+    sig.level = 0.05,
+    power = NULL
+)
+```
+
+**Q2)** Que pensez de la puissance (`power`) de nos analyses précédentes
+?
+
+::: pencadre
+:::
+
+**Q3)** Combien de manchots aurait-il fallu pour détecter une différence
+de poids entre les deux populations ? Pour cela, on peut fixer `power` à
+0.8 et utiliser la fonction `pwr.t.test()`, qui possède un paramètre
+unique `n` pour des groupes de taille égale.
+
+::: pencadre
+:::
+
+### Taille d’effet
+
+Lorsque nous planifions une expérience, en plus de la **puissance**
+exacte, nous ne connaissons souvent pas la **taille de l’effet** à
+l’avance. Une analyse de puissance peut vous aider à déterminer la
+taille de votre échantillon.
+
+**Q4)** Jouez avec les paramètres de la fonction suivante pour observer
+leur impact sur la taille d’échantillon nécessaire pour détecter
+l’effet. La ligne pointillée correspond à une puissance de $0.5$.
+
+::: pencadre
+:::
+
+```{r}
+plot_effect_size(
+    effect_sizes = seq(from = 0.1, to = 1.5, length.out = 20),
+    power = 0.8,
+    sig_level = 0.05
+)
+```
+
+```{r}
+plot_effect_size_power(
+    effect_sizes = seq(from = 0.3, to = 1.5, length.out = 20),
+    powers = seq(from = 0.5, to = 0.95, by = 0.1),
+    sig_level = 0.05
+)
+```
+
+## Medical Test Paradox
+
+Dans le cadre médical, on s'intéresse à des tests qui permettent de dire
+si une personne est malade ou non.
+
+On note:
+
+-   +, l'événement "le test est positif".
+
+-   -, l'événement "le test est négatif".
+
+-   M, l'événement "la personne est malade".
+
+-   S, l'événement "la personne est saine".
+
+On parle fréquemment de sensitivé d'un test pour parler de la
+probabilité suivante:
+
+$$
+\mathbb{P}(+|M)
+$$
+
+Ce cas de figure (test positif et personne malade) est nommé vrai
+positif: le test a eu raison d'être positif car la personne est malade.
+Le terme "positif" ne doit pas ici être interprété au sens usuel, on
+parle de positivité du test à une maladie donc une issue plutôt négative
+au sens usuel.
+
+**Q1)** Ecrire $\alpha$ , le risque de première espèce (c'est à dire le
+risque de faux positifs) comme une probabilité avec ces événements. Quel
+est le lien avec la sensitivité ?
+
+::: pencadre
+:::
+
+On parle de spécificité d'un test pour parler de la probabilité
+suivante:
+
+$$
+\mathbb{P}(-|S)
+$$
+
+Ce cas de figure (test négatif et personne saine) est nommé vrai
+négatif: le test a eu raison d'être négatif car la personne n'est pas
+malade.
+
+**Q2)** Ecrire $\beta$ , le risque de seconde espèce (c'est à dire le
+risque de faux négatifs) comme une probabilité avec ces événements. Quel
+est le lien avec la spécificité ?
+
+::: pencadre
+:::
+
+## Question à choix multiples:
+
+La prévalence d'un type de cancer est $\mathbb P (M)=1\%$, la
+sensitivité du test est de $90\%$, et la spécificité est de $91\%$. Vous
+êtes médecin et une personne se présente à vous avec un test positif. On
+ne sait rien d'autre sur elle que le résultat du test. Quelle est
+environ la probabilité que cette personne ait ce cancer ?
+
+a)  9/10
+
+b)  8/10
+
+c)  1/10
+
+d)  1/100
+
+**Q3)** Répondez avec votre intuition, on traitera ensuite plus
+rigoureusement ce cas de figure:
+
+::: pencadre
+:::
+
+A un séminaire de gynécologiste, un médecin sur 5 a répondu correctement
+à cette question.
+
+## Simulation numérique
+
+On se propose ici d'évaluer empiriquement ce résultat.
+
+**Q4)** Générer une population de $n=10 000$ personnes et y appliquer la
+maladie (variable de Bernouilli) puis y appliquer le test (variable de
+Bernouilli).
+
+*Indication:* on pourra créer 4 listes correspondant aux 4 groupes
+possibles (Faux Positifs, Faux Négatifs, Vrais Positifs, Vrais Négatifs)
+
+```{r}
+
+```
+
+**Q5)** Quel est le nombre de personnes dans chaque groupe.
+
+```{r}
+
+```
+
+**Q6)** Conclure sur la réponse à la question initiale: Quelle est
+environ la probabilité que cette personne ait ce cancer ?
+
+::: pencadre
+:::
+
+## Résolution théorique
+
+On s'intéresse maintenant à cette question d'un point de vue théorique.
+
+**Q7)** Ecrire la probabilité, correspondant au cas de figure d'une
+personne qui arrive avec un test positif.
+
+::: pencadre
+:::
+
+**Q8)** Ecrire cette probabilité en fonction de la prévalence
+$\mathbb P(M)$ de la spécificité et de la sensibilité.
+
+*Indication:* On pourra utiliser la règle de Bayes
+$\mathbb P (A|B)=\frac{\mathbb P(B|A)\mathbb P(A)}{\mathbb P(B)}$
+
+::: pencadre
+:::
+
+**Q9)** Calculer cette probabilité avec les valeurs données plus haut.
+
+```{r}
+
+```

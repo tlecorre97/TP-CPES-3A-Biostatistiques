@@ -1,0 +1,373 @@
+---
+title: "TD1 : Statistiques descriptives"
+output:
+  html_document:
+    toc: true
+  pdf_document:
+    keep_tex: true
+---
+
+Ce TD provient du cours de Franck Picard
+
+<img src="https://i.creativecommons.org/l/by-sa/4.0/88x31.png" alt="Creative Commons License" style="border:0; height:31px;"/> This work by is licensed under a Creative Commons Attribution-ShareAlike 4.0 International License
+
+# 1. Types de variables
+
+Dans cette section, nous identifions pour chaque variable si elle est **qualitative** (catégorielle) ou **quantitative**, et si elle est **discrète** ou **continue**.
+
+| Variable                                | Type |
+|-----------------------------------------|------|
+| Race d’un chien                         |      |
+| Salaire d’un individu                   |      |
+| Marque d’un téléphone portable          |      |
+| Âge d’un individu                       |      |
+| Nombre de députés d’un pays             |      |
+| Température d’un réacteur nucléaire     |      |
+| Nombre de frères et sœurs d’un individu |      |
+
+Identifier correctement le type de variable permet de choisir la visualisation et les mesures statistiques appropriées.
+
+# 2. Affichage/visualisation de données
+
+## 2.1 Utilisation de ggplot
+
+Comme pour le tracé de graphiques vu en TD1, nous pouvons utiliser `tidyverse`, et travailler non sur les vecteurs simples, mais directement sur une `tibble`. Cela offre simplicité et fonctionnalités nouvelles.
+
+```{r}
+library("tidyverse")
+```
+
+## 2.2 Histogrammes
+
+### Exemple : représentation de la distribution de taille d'individus
+
+Des données ont été collectées par [Benjamin Yakir](https://pluto.huji.ac.il/~msby/). On peut les stocker dans un objet R de type "dataframe" nommé `data_Yakir` avec le code suivant :
+
+```{r, warning=F}
+data_Yakir <- read_csv("https://lbmc.gitbiopages.ens-lyon.fr/hub/formations/ens_l3_stats/tutorial_1_descriptive_statistics/exemple.csv")
+```
+
+et afficher les premiers éléments avec la commande `head()`
+
+```{r}
+head(data_Yakir)
+```
+
+On voit que les données consistent en une colonne avec un numéro d'identification, une colonne avec le sexe de l'individu, et une colonne avec la taille.
+
+**Q1)** On peut isoler ces dernières données et les placer dans un nouveau "vecteur" taille : fournissez le bon paramètre à la fonction select()
+
+```{r, eval=F}
+height <- data_Yakir %>% select()
+```
+
+Pour rappel, l'opérateur `%>%` envoie le résultats de ce qui se trouve à sa gauche (`data_Yakir`) dans ce qui se trouve à sa droite (la fonction `select()`).
+
+On peut constater que height contient tout un tas de valeurs.
+
+```{r}
+height
+```
+
+**Q2)** race un histogramme avec la fonction `geom_histogram()`. On peut aussi imposer les limites de l'axe x avec `xlim()`.
+
+```{r, eval=F}
+
+```
+
+Notez que pour des raisons historiques (et d'antériorité), les fonctions de `ggplot` s'additionne avec l'opérateur `+` et non `%>%` (ce qui devrait changer dans `ggplot3`).
+
+On peut changer le nombre de "paniers" (bins en anglais) avec le paramètre "bins" de la fonction `geom_histogram()`
+
+**Q3)** Tracer le même histogramme avec 5 ou 50 "paniers"
+
+```{r, warning=FALSE}
+```
+
+Vous pouvez changer la taille du panier avec le mot-clef `binwidth` qui détermine la largeur du "panier" pour la fonction `geom_histogram()`
+
+**Q4)** Tracer à nouveau le même histogramme, en utilisant ggplot, et en changeant la taille du panier. Essayer par exemple 1 ou 40 cm (en gardant les limites en x à 100 et 220).
+
+```{r, warning=FALSE}
+
+```
+
+**Q5)** Quelle serait une "bonne" largeur de "panier" ?
+
+```{r, warning=FALSE}
+
+```
+
+**Q6)** De façon similaire à ce que vous aviez fait au TD1, en triant les cellules par couche cellulaires, vous pouvez trier ici les personnes par sexe, et représenter avec des couleurs différentes les filles et les garçons. Indication : le mot-clef `fill` permet de choisir la couleur de remplissage pour la fonction `aes()` et le mot-clef `alpha` correspond à la transparence en général pour la fonction `geom_histogram()`.
+
+```{r, warning=FALSE}
+
+```
+
+**Q7)** Par défaut la fonction `geom_histogram()` utilise le paramètre `position = "stack"`, comparez-le avec `position = "stack"`. Lequel choisiriez-vous ?
+
+```{r, warning=FALSE}
+
+```
+
+### Exercice : taille de cellules de plantes
+
+Nous allons réutiliser les données déjà vues au TD1, issues de microscopies confocales, et qui mesurent précisément la taille des cellules et des noyaux dans un méristème floral. On rappelle que les données brutes correspondantes sont dans le fichier "cell-nuclei.csv".
+
+\#![Image du méristème floral](meristemefloral.png)
+
+**Q1)** Chargez en mémoire les mesures effectuées sur les cellules de plante. Fichier "cell-nuclei.csv".
+
+```{r}
+donnees_meristeme <- read_csv()
+head(donnees_meristeme)
+```
+
+**Q2)** Représenter l'histogramme de la répartition du volume des cellules
+
+```{r}
+
+```
+
+**Q3)** Modifiez le code suivant pour superposer l'histogramme de la répartition du volume des cellules, à celui de la répartition du volume des noyaux. Vous pouvez utiliser un deuxième appel à la fonction aes() pour modifier les coordonnés du deuxième appel à la fonction geom_histogram.
+
+```{r eval=F}
+donnees_meristeme %>%
+    ggplot(aes(x = volume)) +
+    geom_histogram(binwidth = sqrt(nrow(donnees_meristeme)), fill = "blue", alpha = 0.5) +
+    geom_histogram(aes(), binwidth = sqrt(nrow(donnees_meristeme)), fill = "red", alpha = 0.5)
+```
+
+### "Rug plots"
+
+Un "rug plot" est une représentation compacte et discrète de la densité des données. Voir <https://ggplot2.tidyverse.org/reference/geom_rug.html> pour plus de détails.
+
+Voici un exemple si l'on veut représenter le volume des cellules en fonction des volumes des noyaux :
+
+```{r}
+donnees_meristeme %>% 
+    ggplot(aes(x=volume,y=nuc_volume)) +
+    geom_point() +
+    geom_rug()
+```
+
+### Courbes de densité
+
+L'option `aes(y = after_stat(density))` permet de tracer l'histogramme en "densité" et non en "count"
+
+**Q4)** Quel est le lien entre ces deux histogrammes ?
+
+```{r, warning=FALSE}
+donnees_meristeme %>% 
+    ggplot(aes(x=volume)) +
+    geom_histogram(binwidth=20) +
+    xlim(0,800)
+
+donnees_meristeme %>% 
+    ggplot(aes(x=volume)) +
+    geom_histogram(binwidth=20, aes(y = after_stat(density))) +
+    xlim(0,800)
+
+```
+
+Une représentation alternative à l'histogramme, et qui est plus adaptée pour une variable continue est la courbe de densité
+
+```{r}
+donnees_meristeme %>% 
+    ggplot(aes(x=volume)) +
+    geom_density()
+```
+
+On peut superposer les deux pour comprendre la signification de cette courbe de densité.
+
+```{r, warning=FALSE}
+donnees_meristeme %>% 
+    ggplot(aes(x=volume)) +
+    geom_histogram(binwidth=20, aes(y = after_stat(density))) +
+    geom_density(col="red")+
+    xlim(0,800)
+```
+
+**Q5)** Qu'est ce que représente cette courbe de densité ? Quelles en sont les limites ?
+
+## 2.3 Boxplots (boites à moustaches)
+
+### Définition
+
+On rappelle que la boite à moustache (boxplot) est une représentation plus contacte qui est construite à partir de 5 valeurs :
+
+-   aux extrémités, les valeurs minimales et maximales
+
+-   au centre la médiane
+
+-   Les limites de la "boite" qui représentent le premier (Q1) et le troisième (Q3) quartile. On appelle d'ailleurs écart interquartile, la valeur EI = Q3 - Q1 qui représente donc la hauteur de la boite.
+
+Concrètement, il y a autant de points contenus dans chacun des quatre intervalles
+
+En reprenant l'exemple précédent, on peut tracer la boite à moustache de la distribution de taille
+
+```{r}
+data_Yakir %>% 
+    ggplot(aes(x = height)) +
+    geom_boxplot()
+```
+
+**Q6)** Quel est l'intérêt de ce type de représentation comparé à un histogramme ?
+
+### Exclusion de valeurs extrêmes de la boite à moustache
+
+On remarque qu'il y a un point qui n'est pas contenu dans la boite à moustache, car il est trop "extrême" par rapport au reste de la distribution. Le critère est le suivant pour exclure les points extrêmes.
+
+Les points sont exclus
+
+-si leur valeur est inférieure à Q1 -1.5\*EI
+
+-si leur valeur est supérieure à Q3 +1.5\*EI
+
+**Q7)** Vérifier graphiquement que le critère a bien été respecté dans l'exemple ci-dessus (vous pouvez utiliser la fonction `summary()` sur votre tableau de données pour vous aider).
+
+```{r}
+```
+
+## 2.4 Fonctions de répartition
+
+La fonction de répartition empirique d'un échantillon x à un point t correspond à la proportion des valeurs de l'échantillon x plus petites où égales à t.
+
+Sous R, la fonction de répartition empirique d'un vecteur x peut s'obtenir avec la commande `stat_ecdf()`
+
+**Q8)** Tracer la fonction de répartition empirique pour les tailles du tableau data_Yakir
+
+```{r}
+```
+
+# 3. Quantification des données
+
+## 3.1 Mesure du "centre" des données
+
+Nous avons déjà vu que le "centre" de la distribution pouvait être estimé avec la médiane. Une autre façon de quantifier ce "centre" est de calculer la moyenne.
+
+Nous allons maintenant comparer plusieurs échantillons générés à partir de différentes fonction de nombre aléatoire.
+
+```{r}
+set.seed(0)
+echantillon <- tibble(
+    norm = rnorm(100000,mean=5,sd=2),
+    beta = rbeta(100000,10,2),
+    exp = rexp(100000,1)
+)
+```
+
+**Q1)** Pour chacun des échantillons, tracer les histogrammes, puis comparer la moyenne et la médiane. Vous pouvez utiliser le code suivant `geom_vline(aes(xintercept = median(norm)), color = "red")` pour tracer la ligne de la médiane ou de la moyenne (`mean()`).
+
+```{r, warning=FALSE}
+
+```
+
+# 4. Moyenne et écart type
+
+## 4.1 Exercice de Denis Poinsot
+
+Denis Poinsot pose une question amusante dans son livre ["Statistiques pour statophobes"](https://perso.univ-rennes1.fr/denis.poinsot/Statistiques_%20pour_statophobes/STATISTIQUES%20POUR%20STATOPHOBES.pdf) :
+
+Voici un extrait de son livre :
+
+> Supposons pour les besoins de la démonstration que vous soyez un étudiant de 22 ans rêvant de rencontrer l'âme sœur lors de vos prochaines vacances d'été. Nous supposerons de surcroît que le coût [incluant le coût écologique!] du voyage et de l'hébergement ne sont pas un problème (ceci est presque un ouvrage de mathématiques après tout alors autant éliminer tout réalisme et y aller carrément). Supposons cependant que, hélas, toutes les destinations soient complètes et qu'il ne vous reste plus que deux possibilités de lieux de vacances:
+>
+> Choix 1. La Datcha du Corbeau Mort, une paisible pension de famille dans la banlieue industrielle de Verkoïansk (Sibérie).
+>
+> Choix 2. Surf Island, une île paradisiaque baignée par des vagues superbes à quelques miles au large de Hawaii.
+
+Réfléchissez bien. Oh, avant que j'oublie, voici une autre information:
+
+-   Moyenne d'âge des 252 hôtes de la Datcha du Corbeau Mort : 64 ans
+-   Moyenne d'âge des 248 hôtes de Surf Island : 22 ans
+
+**Q1)** Quelle destination choisissez-vous? C'est un choix difficile. Mais je suppose que vous êtes parvenu à vous décider.
+
+Dans l'avion qui vous mène à destination, vous découvrez l'information suivante, imprimée en tout petit caractère en bas de la brochure distribuée par l'agence :
+
+-   Variance de l'âge des hôtes de la Datcha du Corbeau Mort : 1092 ans (carré de l'écart type)
+-   Variance de l'âge des hôtes de Surf Island : 372 ans (carré de l'écart type)
+
+**Q2)** Avec cette information supplémentaire (en plus des informations précédentes!), pouvez-vous imaginer différentes allures compatibles de distribution ?
+
+En réalité, dans le livre de Denis Poinsot, les répartitions ressemblent à ceci
+
+```{r, echo = F, warning=FALSE}
+set.seed(0)
+enfants <- rnorm(134,mean=3.7,sd=3)
+parents <- rnorm(114,mean=43.2,sd=3)
+infirmiers <- rnorm(95,mean=22,sd=1.5)
+vieux <- rnorm(157,mean=90,sd=3)
+
+tibble(
+    age = c(enfants, parents, vieux, infirmiers),
+    localisation = c(rep("Hawaii", length(c(enfants, parents))), rep("Sibérie", length(c(vieux, infirmiers))))
+) %>% 
+    ggplot(aes(x = age)) +
+    geom_histogram() +
+    facet_wrap(~localisation)
+```
+
+**Q3)** Est ce qu'une représentation en boite à moustache aurait contenu plus d'information?
+
+```{r, echo = F, warning=FALSE}
+
+```
+
+## 4.2 Tracé en forme de violons ("violin plots")
+
+**Q4)** Une variation des "boxplot" est appelé "violin plot". Est ce que ce type de représentation serait plus utile ici ? Le mot-clef correspondant pour ggplot est + geom_violin().
+
+```{r, echo = F, warning=FALSE}
+
+```
+
+# Variables aléatoires et réalisations
+
+On considère un dé équilibré à 6 faces. Après 12 lancers, les résultats sont les suivants :
+
+-   **2** est obtenu **3** fois
+-   **3** est obtenu **1** fois
+-   **4** est obtenu **4** fois
+-   **5** est obtenu **3** fois
+-   **6** est obtenu **1** fois
+
+**Q1)** Quelle est la loi de la variable aléatoire X correspondant au lancer d’un dé équilibré ? Quelle est la fonction de répartition théorique de cette variable aléatoire ? Quelles sont l'espérance et la variance de X ? Quel est le quantile théorique d'ordre 1/4 ?
+
+::: pencadre
+:::
+
+**Q2)** Dans le plot suivant, à quoi correspondent la ligne rouge et la ligne bleue ?
+
+```{r, echo = F}
+tibble(
+    tirage = c(rep(c(1,2,3,4,5,6), 2), c(rep(2,3),rep(3,1),rep(4,4),rep(5,3),rep(6,1))),
+    type = c(rep("theorique", 12), rep("reel", 12))
+) %>% 
+    ggplot(aes(x = tirage, color = type)) +
+    stat_ecdf() +
+    theme(legend.position="none")
+```
+
+# Exercice
+
+Une compagnie aérienne a mis en place pour une de ses lignes un système de sur-réservation afin d’abaisser les coûts. Les réservations ne peuvent se faire qu’auprès d’une agence ou sur le site Internet de la compagnie. Sur cette ligne, la compagnie affrète un appareil de 200 places et a vendu 202 réservations. On suppose que le nombre de clients se présentant à l’embarquement peut être modélisé par une variable aléatoire $X$ qui suit la loi binomiale de paramètres $n=202$ et $p=0.971$
+
+**Q1)** Calculer la probabilité que tous les clients se présentent à l’embarquement.
+
+```{r, echo = F}
+
+```
+
+**Q2)** Calculer la probabilité qu’un seul client parmi les $202$ qui ont réservé ne se présente pas à l’embarquement.
+
+```{r, echo = F}
+
+```
+
+**Q3)** En déduire la probabilité que la compagnie se trouve en situation de sur-réservation (c’est-à-dire avec plus de clients qui se présentent à l’embarquement que de places).
+
+```{r, echo = F}
+
+```
